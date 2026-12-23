@@ -284,6 +284,18 @@ func run(m: Node3D) -> void:
 	ed.dist = 15
 	await wait(6)
 	await snap("21_enemies_editor")
+	st.set_cell(Vector3i(20, 1, 28), {"p": "boss", "r": 1, "c": "charger"})
+	st.set_cell(Vector3i(24, 1, 29), {"p": "boss", "r": 1, "c": "jumper"})
+	st.set_cell(Vector3i(16, 1, 29), {"p": "boss", "r": 1, "c": "stalker"})
+	st.flush()
+	ed.focus = Vector3(20, 2, 28)
+	ed.dist = 9
+	ed.pitch = -0.3
+	await wait(6)
+	await snap("24_mech_bosses")
+	for c3 in [Vector3i(20, 1, 28), Vector3i(24, 1, 29), Vector3i(16, 1, 29)]:
+		st.set_cell(c3, null)
+	st.flush()
 	ed.part = "grub"
 	await click(ed._toggle_btn_rules.get_global_rect().get_center())
 	await wait(3)

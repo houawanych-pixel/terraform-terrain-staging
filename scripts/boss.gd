@@ -7,7 +7,7 @@ const MeshLib = preload("res://scripts/mesh_lib.gd")
 const SIGHT := 11.0
 const TYPES := {
 	"stalker": {"name": "Stalker mech", "scale": 1.0, "tint": Color(1, 1, 1)},
-	"charger": {"name": "Charger mech", "scale": 1.0, "tint": Color(1.0, 0.45, 0.4)},
+	"charger": {"name": "Charger mech", "scale": 1.0, "tint": Color(1, 1, 1)},
 	"jumper": {"name": "Jumper mech", "scale": 0.85, "tint": Color(0.5, 1.0, 0.55)},
 	"gunner": {"name": "Gunner mech", "scale": 0.9, "tint": Color(1.0, 0.8, 0.35)},
 	"flyer": {"name": "Flyer mech", "scale": 0.8, "tint": Color(0.55, 0.75, 1.0)},

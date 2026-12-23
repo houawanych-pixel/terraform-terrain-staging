@@ -386,11 +386,11 @@ static func _rev(p: Vector2, a: float) -> Vector3:
 	return Vector3(p.x * cos(a), p.y, p.x * sin(a))
 
 const BOSS_LOOK := {
-	"stalker": {"scale": 1.0, "tint": Color(1, 1, 1)},
-	"charger": {"scale": 1.0, "tint": Color(1.0, 0.45, 0.4)},
-	"jumper": {"scale": 0.85, "tint": Color(0.5, 1.0, 0.55)},
-	"gunner": {"scale": 0.9, "tint": Color(1.0, 0.8, 0.35)},
-	"flyer": {"scale": 0.8, "tint": Color(0.55, 0.75, 1.0)},
+	"stalker": {"model": "mecha", "scale": 1.0, "tint": Color(1, 1, 1)},
+	"charger": {"model": "mecha_blue", "scale": 1.0, "tint": Color(1, 1, 1)},
+	"jumper": {"model": "mecha_blue", "scale": 0.85, "tint": Color(0.55, 1.0, 0.6)},
+	"gunner": {"model": "mecha", "scale": 0.9, "tint": Color(1.0, 0.8, 0.35)},
+	"flyer": {"model": "mecha", "scale": 0.8, "tint": Color(0.55, 0.75, 1.0)},
 }
 
 ## Paints every surface of a model with a colour wash (so one mech body can be five bosses).
@@ -587,12 +587,13 @@ static func prop(part: String, variant := "") -> Node3D:
 			for sx in [-1.0, 1.0]:
 				n.add_child(_mi(_ball(1.0), _mat(Color.WHITE, 0.3, 0.6), Vector3(0.33, -0.38, 0.11 * sx), Vector3.ZERO, Vector3.ONE * 0.05))
 		"boss":
-			var scn := load("res://assets/boss/mecha.glb") as PackedScene if ResourceLoader.exists("res://assets/boss/mecha.glb") else null
+			var info: Dictionary = BOSS_LOOK.get(variant, BOSS_LOOK["stalker"])
+			var mpath := "res://assets/boss/%s.glb" % info["model"]
+			var scn := load(mpath) as PackedScene if ResourceLoader.exists(mpath) else null
 			if scn != null:
 				var m := scn.instantiate() as Node3D
 				m.position.y = -0.5
 				m.rotation.y = PI / 2          # the model faces +Z; parts face +X
-				var info: Dictionary = BOSS_LOOK.get(variant, BOSS_LOOK["stalker"])
 				m.scale = Vector3.ONE * float(info["scale"])
 				if info["tint"] != Color(1, 1, 1):
 					_tint(m, info["tint"])

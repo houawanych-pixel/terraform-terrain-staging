@@ -1132,6 +1132,11 @@ func t_v10() -> void:
 	var b := foe("boss")
 	drop_at(h, Vector3(6.5, 1.0, 7.5))
 	ok(main.boss_near() == b and b.title() == "Charger mech", "Type picks the boss: this one is the Charger mech")
+	ok(b._anim != null and b._anim.has_animation("Walk") and b._anim.has_animation("Idle"), "the charger wears the blue-gold mech, with its walk and idle clips")
+	var hb: AABB = AABB()
+	for mi in b.find_children("*", "MeshInstance3D", true, false):
+		hb = hb.merge(mi.global_transform * mi.get_aabb()) if hb.size != Vector3.ZERO else mi.global_transform * mi.get_aabb()
+	ok(absf(hb.size.y - 3.0) < 0.4 and absf(hb.position.y - 1.0) < 0.3, "it stands 3 blocks tall on the ground (%.1f tall, feet at %.1f)" % [hb.size.y, hb.position.y])
 	var dashed := false
 	for i in 200:
 		await frames(1)
