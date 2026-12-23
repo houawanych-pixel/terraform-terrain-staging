@@ -118,6 +118,14 @@ func _update_prop(c: Vector3i) -> void:
 	n.position = center(c)
 	if p != "lift":
 		n.rotation.y = -d.get("r", 0) * PI / 2
+	if Parts.DEFS[p].get("enemy", false):
+		var form := String(d.get("c", "normal"))
+		if form.ends_with("winged"):
+			for sx in [-1.0, 1.0]:
+				n.add_child(MeshLib._mi(MeshLib.plate([PackedVector2Array([Vector2(0, 0), Vector2(0.5, 0.34), Vector2(0.42, 0.02), Vector2(0.2, -0.12)])], 0.03), MeshLib._mat(Color(1, 1, 1), 0.5), Vector3(-0.1, 0.22, 0.2 * sx), Vector3(0, -PI / 2 * sx, 0)))
+		if form.begins_with("big"):
+			n.scale = Vector3.ONE * 1.8
+			n.position.y += 0.4
 	_props_root.add_child(n)
 	_props[c] = n
 

@@ -15,7 +15,7 @@ var active := true
 var tool := "build"
 var part := "ground"
 var turn := 0
-var variant := {"lift": "east", "tblock": "red", "box": "coin", "door": "heart", "key": "heart", "rift": "A"}
+var variant := {"grub": "normal", "bramble": "normal", "scrapbot": "normal", "ironcap": "normal", "shellback": "normal", "lobber": "normal", "flit": "normal", "shade": "normal", "snapper": "normal", "lift": "east", "tblock": "red", "box": "coin", "door": "heart", "key": "heart", "rift": "A"}
 var layer := 1
 var depth := 13
 var view := 0
@@ -42,6 +42,7 @@ var _count_lbl: Label
 var _part_btns := {}
 var _cat_btns := {}
 var _rules_panel: PanelContainer
+var _toggle_btn_rules: Button
 var _time_btn: Button
 var _need_btn: Button
 var _cat_boxes := {}
@@ -219,7 +220,7 @@ func _build_ui() -> void:
 	_count_lbl.custom_minimum_size = Vector2(104, 0)
 	_count_lbl.add_theme_font_size_override("font_size", 15)
 	th.add_child(_count_lbl)
-	_btn("Rules", _toggle_rules, th, Vector2(74, 64))
+	_toggle_btn_rules = _btn("Rules", _toggle_rules, th, Vector2(74, 64))
 	_btn("New", _new_stage, th, Vector2(70, 64))
 	_btn("Save", _save, th, Vector2(70, 64))
 	_btn("Load", _load, th, Vector2(70, 64))
@@ -252,6 +253,7 @@ func _build_ui() -> void:
 		b.toggle_mode = true
 		_tool_btns[t] = b
 	_btn("Turn", _turn, rv, Vector2(104, 50))
+	_btn("Type", _type, rv, Vector2(104, 50))
 	_btn("Undo", undo, rv, Vector2(104, 50))
 
 	var play := _panel(Control.PRESET_BOTTOM_LEFT, root)
@@ -456,7 +458,7 @@ func _status_update() -> void:
 		"build":
 			s = "Build: " + Parts.label(part)
 			if variant.has(part):
-				s += " (" + Parts.variant_label(variant[part]) + ", Turn changes it)"
+				s += " (" + Parts.variant_label(variant[part]) + ", " + ("Type" if _turns(part) else "Turn") + " changes it)"
 			if Parts.DEFS[part].has("note") and not Parts.wedge(part):
 				s += " (" + Parts.DEFS[part]["note"] + ")"
 			s += "  -  drag to draw a ramp" if Parts.wedge(part) else "  -  tap or drag to place"
@@ -812,14 +814,23 @@ func stretch(axis: int, dir: int) -> bool:
 	_status_update()
 	return true
 
-func _turn() -> void:
+## Type: steps a part through its kinds (what a box holds, a door's suit, normal / big / winged enemies).
+func _type() -> void:
+	_turn(true)
+
+func _turns(p: String) -> bool:
+	return not Parts.VARIANTS.has(p) or Parts.DEFS[p].get("enemy", false)
+
+func _turn(kind_only := false) -> void:
 	if tool == "move" and sel != null:
 		for c: Vector3i in _sel_cells():
 			var d = stage.cells.get(c)
 			if d == null:
 				continue
 			var nd: Dictionary = d.duplicate()
-			if Parts.VARIANTS.has(nd["p"]):
+			if kind_only and not Parts.VARIANTS.has(nd["p"]):
+				continue
+			if Parts.VARIANTS.has(nd["p"]) and (kind_only or not _turns(nd["p"])):
 				var list: Array = Parts.VARIANTS[nd["p"]]
 				nd["c"] = list[(list.find(nd.get("c", list[0])) + 1) % list.size()]
 				_put(c, nd)
@@ -829,11 +840,14 @@ func _turn() -> void:
 				_put(c, nd)
 		_commit()
 		return
-	if variant.has(part):
+	if variant.has(part) and (kind_only or not _turns(part)):
 		var list: Array = Parts.VARIANTS[part]
 		variant[part] = list[(list.find(variant[part]) + 1) % list.size()]
-	else:
+	elif not kind_only:
 		turn = (turn + 1) % 4
+	else:
+		_say(Parts.label(part) + " has only one kind")
+		return
 	_status_update()
 
 func select_cell(c: Vector3i) -> void:

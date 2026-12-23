@@ -80,6 +80,8 @@ func run(m: Node3D) -> void:
 	await t_blocks7()
 	print("== Spring, checkpoint, lift, ladder, updraft, icicle, stage rules ==")
 	await t_gizmos8()
+	print("== Flyer, shell, chaser, plant, thrower, big, winged, stacks ==")
+	await t_enemies9()
 	print("== Sample stage ==")
 	await t_demo()
 	print("RESULT: %d passed, %d failed" % [passed, failed])
@@ -975,6 +977,145 @@ func t_gizmos8() -> void:
 	ok(h.dead, "the hero is out when the timer runs down")
 	main.stop_play()
 	stage.rules = {"time": 0, "need": "goal"}
+
+func t_enemies9() -> void:
+	ed.part = "grub"
+	ed.turn = 0
+	ed._turn()
+	ok(ed.turn == 1, "Turn still turns an enemy to face another way")
+	ed._type()
+	ok(ed.variant["grub"] == "big", "Type steps an enemy through normal, big, winged")
+	ed.variant["grub"] = "normal"
+	ed.turn = 0
+	# flyer
+	arena()
+	put(Vector3i(8, 3, 7), "flit")
+	var h := await play()
+	drop_at(h, Vector3(3.5, 1.0, 3.5))
+	var f := foe("flit")
+	await frames(120)
+	ok(f.global_position.x > 10.5 and absf(f.global_position.y - 3.0) < 0.35, "the flyer flies along at the height it was placed")
+	var lo := 99.0
+	var hi := -99.0
+	for i in 420:
+		await frames(1)
+		lo = minf(lo, f.global_position.x)
+		hi = maxf(hi, f.global_position.x)
+	ok(lo > 8.3 and hi < 12.8, "and patrols four blocks out and back (%.1f to %.1f)" % [lo, hi])
+	await stomp(h, f, 2.0)
+	await frames(8)
+	ok(not is_instance_valid(f) or not f.alive, "a stomp defeats it")
+	main.stop_play()
+	# shell enemy
+	arena()
+	put(Vector3i(8, 1, 7), "shellback", {"r": 1})
+	pen(Vector3i(8, 1, 7))
+	put(Vector3i(13, 1, 7), "grub", {"r": 1})
+	pen(Vector3i(13, 1, 7))
+	put(Vector3i(17, 1, 7), "toggle")
+	h = await play()
+	var sb := foe("shellback")
+	var g := foe("grub")
+	await stomp(h, sb)
+	await frames(4)
+	ok(sb.alive and sb.shell == "rest", "a stomp makes the shellback tuck into its shell")
+	drop_at(h, Vector3(3.5, 1.0, 3.5))
+	await frames(40)
+	drop_at(h, sb.global_position + Vector3(-0.65, 0.0, 0))
+	await frames(4)
+	ok(sb.shell == "slide" and sb.turn == 0 and h.power == 0 and not h.dead, "walking into the shell kicks it away")
+	drop_at(h, Vector3(3.5, 1.0, 3.5))
+	await frames(75)
+	ok(not is_instance_valid(g) or not g.alive, "the sliding shell knocks out an enemy in its path")
+	ok(stage.toggle_on, "and sets off the on/off switch it hits")
+	await stomp(h, sb, 2.0)
+	await frames(3)
+	ok(sb.shell == "rest", "a stomp stops a sliding shell")
+	main.stop_play()
+	# chaser
+	arena()
+	put(Vector3i(12, 1, 7), "shade")
+	h = await play()
+	var sh := foe("shade")
+	drop_at(h, Vector3(6.5, 1.0, 7.5))
+	h.facing = 0.0
+	await frames(90)
+	ok(absf(sh.global_position.x - 12.5) < 0.1 and sh.hiding, "the shade stays still while the hero looks at it")
+	h.facing = PI
+	await frames(90)
+	ok(sh.global_position.x < 11.0, "and creeps closer when his back is turned (x %.1f)" % sh.global_position.x)
+	ok(not sh.shot_hits(sh.global_position + Vector3(0, 0.4, 0)), "shots pass straight through it")
+	main.stop_play()
+	# biting plant and thrower
+	arena()
+	put(Vector3i(9, 1, 4), "snapper")
+	put(Vector3i(19, 1, 11), "lobber")
+	h = await play()
+	var sn := foe("snapper")
+	h.set_power(1)
+	drop_at(h, Vector3(9.5, 1.6, 4.5))
+	await frames(150)
+	ok(h.power == 1 and sn.up < 0.1, "the snapper stays in its pot while the hero stands on it")
+	drop_at(h, Vector3(3.5, 1.0, 3.5))
+	for i in 300:
+		await frames(1)
+		if sn.up > 0.95:
+			break
+	drop_at(h, Vector3(9.5, 1.3, 4.5))
+	await frames(10)
+	ok(sn.up > 0.5 and h.power == 0 and not h.dead, "and bites when it is out")
+	await frames(110)
+	h.set_power(1)
+	h.invuln = 0.0
+	drop_at(h, Vector3(13.5, 1.0, 11.5))
+	await frames(260)
+	ok(h.power == 0 and not h.dead, "the lobber's thrown wrench hits a hero who stands still")
+	main.stop_play()
+	# big, winged and stacked
+	arena()
+	put(Vector3i(6, 1, 4), "grub", {"c": "big", "r": 1})
+	pen(Vector3i(6, 1, 4))
+	put(Vector3i(10, 1, 4), "grub", {"c": "winged", "r": 1})
+	pen(Vector3i(10, 1, 4))
+	for y in range(1, 4):
+		put(Vector3i(15, y, 9), "grub" if y < 3 else "ironcap", {"r": 1})
+	pen(Vector3i(15, 1, 9))
+	h = await play()
+	var bigg: Node3D = null
+	var wing: Node3D = null
+	var stack := []
+	for e in main.enemies.get_children():
+		if e.big:
+			bigg = e
+		elif e.wings:
+			wing = e
+		else:
+			stack.append(e)
+	stack.sort_custom(func(a, b): return a.home.y < b.home.y)
+	ok(bigg != null and is_equal_approx(bigg.size(), 1.8), "a big enemy is nearly twice the size")
+	bigg.hit_by("ember")
+	ok(bigg.alive, "and takes two shots")
+	bigg.hit_by("ember")
+	ok(not bigg.alive, "the second one burns it")
+	var wtop := 0.0
+	for i in 60:
+		await frames(1)
+		wtop = maxf(wtop, wing.global_position.y)
+	ok(wtop > 1.8, "a winged enemy hops along (up to %.1f)" % wtop)
+	await stomp(h, wing, 3.0)
+	await frames(3)
+	ok(wing.alive and not wing.wings, "the first stomp knocks its wings off")
+	h.stomp_grace = 0.0
+	await stomp(h, wing, 3.0)
+	await frames(8)
+	ok(not is_instance_valid(wing) or not wing.alive, "the second stomp defeats it")
+	drop_at(h, Vector3(3.5, 1.0, 10.5))
+	await frames(20)
+	ok(stack.size() == 3 and absf(stack[2].global_position.y - 3.0) < 0.1 and absf(stack[2].global_position.x - stack[0].global_position.x) < 0.05, "enemies placed on top of each other walk as a stack of three")
+	stack[0].squash()
+	await frames(50)
+	ok(absf(stack[1].global_position.y - 1.0) < 0.1 and absf(stack[2].global_position.y - 2.0) < 0.1, "knock out the bottom one and the rest drop down")
+	main.stop_play()
 
 func t_demo() -> void:
 	Demo.build(stage)

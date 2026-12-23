@@ -4,7 +4,7 @@ extends Node
 const ORDER := ["ground", "slope", "gslope", "stone", "brick", "box", "ice", "powblock",
 	"toggle", "tblock", "hidden", "cloud", "falling", "spikes", "bouncer", "conveyor", "burner",
 	"coin", "fcoin", "grow", "ember", "frost", "key",
-	"grub", "bramble", "scrapbot", "ironcap", "boss",
+	"grub", "bramble", "scrapbot", "ironcap", "shellback", "flit", "shade", "snapper", "lobber", "boss",
 	"start", "goal", "checkpoint", "rift", "door", "pswitch", "cannon",
 	"spring", "lift", "ladder", "updraft", "icicle"]
 const CATS := ["Terrain", "Items", "Enemies", "Gizmos"]
@@ -16,7 +16,9 @@ const RIFT_COL := {"A": Color(0.2, 0.9, 1.0), "B": Color(1.0, 0.3, 0.85), "C": C
 ## Parts that come in kinds; the Turn button steps through them.
 const LIFT_DIRS := ["east", "south", "west", "north", "up"]
 const TOGGLE_COL := {"red": Color(0.86, 0.2, 0.22), "blue": Color(0.2, 0.42, 0.9)}
-const VARIANTS := {"lift": LIFT_DIRS, "tblock": ["red", "blue"], "box": ["coin", "grow", "ember", "frost"], "door": SUITS, "key": SUITS, "rift": RIFTS}
+const FORMS := ["normal", "big", "winged", "bigwinged"]
+const VARIANTS := {"grub": FORMS, "bramble": FORMS, "scrapbot": FORMS, "ironcap": FORMS, "shellback": FORMS, "lobber": ["normal", "big"],
+	"flit": ["normal", "big"], "shade": ["normal", "big"], "snapper": ["normal", "big"], "lift": LIFT_DIRS, "tblock": ["red", "blue"], "box": ["coin", "grow", "ember", "frost"], "door": SUITS, "key": SUITS, "rift": RIFTS}
 ## Stage rules the builder can set.
 const TIMES := [0, 60, 120, 200, 300]
 const NEEDS := ["goal", "coins", "enemies"]
@@ -58,6 +60,11 @@ const DEFS := {
 	"bramble": {"name": "Bramble (spiked)", "cat": "Enemies", "enemy": true, "note": "only a twirl lands on it safely"},
 	"scrapbot": {"name": "Scrap bot", "cat": "Enemies", "enemy": true, "note": "rebuilds itself after a stomp or a shot"},
 	"ironcap": {"name": "Iron cap", "cat": "Enemies", "enemy": true, "note": "fireproof"},
+	"shellback": {"name": "Shellback", "cat": "Enemies", "enemy": true, "note": "stomp it, then kick the shell"},
+	"flit": {"name": "Flit (flyer)", "cat": "Enemies", "enemy": true, "note": "flies back and forth at the height you place it"},
+	"shade": {"name": "Shade", "cat": "Enemies", "enemy": true, "note": "only moves when your back is turned"},
+	"snapper": {"name": "Snapper", "cat": "Enemies", "enemy": true, "note": "pops out of its pot to bite"},
+	"lobber": {"name": "Lobber", "cat": "Enemies", "enemy": true, "note": "throws wrenches"},
 	"boss": {"name": "Mech boss", "cat": "Enemies", "enemy": true, "note": "three stomps on the head"},
 	"start": {"name": "Start pad", "cat": "Gizmos", "single": true},
 	"goal": {"name": "Goal beacon", "cat": "Gizmos"},
@@ -94,6 +101,8 @@ func label(p: String) -> String:
 func variant_label(v: String) -> String:
 	if v == "red" or v == "blue":
 		return v
+	if FORMS.has(v):
+		return {"normal": "normal", "big": "big", "winged": "winged", "bigwinged": "big and winged"}[v]
 	if LIFT_DIRS.has(v):
 		return "moves up and down" if v == "up" else "moves " + v
 	if RIFTS.has(v):

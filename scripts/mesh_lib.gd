@@ -408,6 +408,45 @@ static func coin_node() -> Node3D:
 static func prop(part: String, variant := "") -> Node3D:
 	var n := Node3D.new()
 	match part:
+		"shellback":
+			var sbody := Node3D.new()
+			sbody.name = "Body"
+			sbody.add_child(_mi(lathe([Vector2(0, -0.5), Vector2(0.3, -0.5), Vector2(0.34, -0.38), Vector2(0.26, -0.26), Vector2(0, -0.24)], 12), _mat(Color(0.98, 0.82, 0.4), 0.6)))
+			sbody.add_child(_mi(_ball(1.0), _mat(Color(0.98, 0.82, 0.4), 0.6), Vector3(0.3, -0.08, 0), Vector3.ZERO, Vector3.ONE * 0.17))
+			for sx in [-1.0, 1.0]:
+				sbody.add_child(_mi(_ball(1.0), _mat(Color(0.08, 0.08, 0.1), 0.3), Vector3(0.43, -0.04, 0.07 * sx), Vector3.ZERO, Vector3.ONE * 0.04))
+			n.add_child(sbody)
+			n.add_child(_mi(lathe([Vector2(0.36, -0.3), Vector2(0.4, -0.2), Vector2(0.33, 0.0), Vector2(0.18, 0.13), Vector2(0, 0.17)], 10, false), _mat(Color(0.15, 0.6, 0.5), 0.35, 0.1)))
+			n.add_child(_mi(lathe([Vector2(0, -0.32), Vector2(0.38, -0.32), Vector2(0.4, -0.26), Vector2(0, -0.26)], 10), _mat(Color(0.95, 0.95, 0.9), 0.5)))
+		"flit":
+			n.add_child(_mi(_ball(1.0), _mat(Color(0.98, 0.55, 0.2), 0.5), Vector3(0, -0.1, 0), Vector3.ZERO, Vector3(0.3, 0.26, 0.3)))
+			n.add_child(_mi(lathe([Vector2(0.0, 0.0), Vector2(0.1, 0.05), Vector2(0, 0.24)], 6), _mat(Color(1.0, 0.85, 0.2), 0.4), Vector3(0.28, -0.12, 0), Vector3(0, 0, -PI / 2)))
+			for sx in [-1.0, 1.0]:
+				n.add_child(_mi(_ball(1.0), _mat(Color.WHITE, 0.3), Vector3(0.2, 0.0, 0.14 * sx), Vector3.ZERO, Vector3.ONE * 0.09))
+				n.add_child(_mi(_ball(1.0), _mat(Color(0.08, 0.08, 0.1), 0.3), Vector3(0.27, 0.0, 0.15 * sx), Vector3.ZERO, Vector3.ONE * 0.045))
+				n.add_child(_mi(plate([PackedVector2Array([Vector2(0, 0), Vector2(0.46, 0.2), Vector2(0.5, -0.02), Vector2(0.22, -0.14)])], 0.03), _mat(Color(1, 1, 1), 0.5), Vector3(-0.05, 0.0, 0.24 * sx), Vector3(0.5 * sx, -PI / 2 * sx, 0)))
+		"shade":
+			var gm := _mat(Color(0.82, 0.86, 1.0, 0.72), 0.4, 0.25)
+			n.add_child(_mi(lathe([Vector2(0, -0.42), Vector2(0.12, -0.5), Vector2(0.22, -0.4), Vector2(0.34, -0.48), Vector2(0.4, -0.2), Vector2(0.36, 0.08), Vector2(0.22, 0.26), Vector2(0, 0.32)], 12), gm))
+			for sx in [-1.0, 1.0]:
+				n.add_child(_mi(_ball(1.0), _mat(Color(0.1, 0.08, 0.2), 0.3), Vector3(0.32, 0.02, 0.13 * sx), Vector3.ZERO, Vector3(0.05, 0.09, 0.06)))
+		"snapper":
+			n.add_child(_mi(lathe([Vector2(0, -0.5), Vector2(0.3, -0.5), Vector2(0.4, -0.1), Vector2(0.44, -0.1), Vector2(0.44, -0.02), Vector2(0.34, -0.02), Vector2(0.3, -0.08), Vector2(0, -0.08)], 12), _mat(Color(0.75, 0.42, 0.25), 0.7)))
+			var head := Node3D.new()
+			head.name = "Head"
+			head.add_child(_mi(lathe([Vector2(0.05, -0.1), Vector2(0.05, 0.3), Vector2(0, 0.3)], 6), _mat(Color(0.2, 0.6, 0.25), 0.6)))
+			head.add_child(_mi(_ball(1.0), _mat(Color(0.85, 0.15, 0.25), 0.4), Vector3(0, 0.5, 0), Vector3.ZERO, Vector3.ONE * 0.27))
+			head.add_child(_mi(lathe([Vector2(0.27, -0.03), Vector2(0.3, 0.0), Vector2(0.27, 0.03), Vector2(0.27, -0.03)], 12), _mat(Color(1, 1, 1), 0.4), Vector3(0, 0.56, 0), Vector3(0, 0, 0.35)))
+			for a3 in 5:
+				head.add_child(_mi(_ball(1.0), _mat(Color(1, 1, 1), 0.5), Vector3(cos(a3 * 1.25) * 0.2, 0.42 + sin(a3 * 2.1) * 0.12, sin(a3 * 1.25) * 0.2), Vector3.ZERO, Vector3.ONE * 0.045))
+			n.add_child(head)
+		"lobber":
+			n.add_child(_mi(lathe([Vector2(0, -0.5), Vector2(0.3, -0.5), Vector2(0.36, -0.3), Vector2(0.32, 0.0), Vector2(0.2, 0.1), Vector2(0, 0.1)], 12), _mat(Color(0.25, 0.5, 0.3), 0.6)))
+			n.add_child(_mi(_ball(1.0), _mat(Color(0.98, 0.82, 0.55), 0.6), Vector3(0, 0.22, 0), Vector3.ZERO, Vector3.ONE * 0.22))
+			n.add_child(_mi(lathe([Vector2(0.25, 0.2), Vector2(0.26, 0.3), Vector2(0.18, 0.42), Vector2(0, 0.46)], 12), _mat(Color(0.9, 0.75, 0.15), 0.3, 0.0, 0.5)))
+			n.add_child(_mi(lathe([Vector2(0.0, 0.0), Vector2(0.06, 0.02), Vector2(0.06, 0.3), Vector2(0, 0.32)], 6), _mat(Color(0.8, 0.82, 0.88), 0.3, 0.0, 0.8), Vector3(0.1, 0.0, 0.34), Vector3(0, 0, -0.5)))
+			for sx in [-1.0, 1.0]:
+				n.add_child(_mi(_ball(1.0), _mat(Color(0.08, 0.08, 0.1), 0.3), Vector3(0.2, 0.25, 0.08 * sx), Vector3.ZERO, Vector3.ONE * 0.04))
 		"spring":
 			n.add_child(_mi(lathe([Vector2(0, -0.5), Vector2(0.34, -0.5), Vector2(0.34, -0.42), Vector2(0, -0.42)], 12), _mat(Color(0.3, 0.32, 0.4), 0.4, 0.0, 0.6)))
 			var coil := Node3D.new()

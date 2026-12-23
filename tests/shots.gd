@@ -238,10 +238,6 @@ func run(m: Node3D) -> void:
 	h.global_position = Vector3(34.5, 1.05, 8.5)
 	h.facing = 0.3
 	main.cam_yaw = -PI / 2 - 0.25
-	h.global_position = Vector3(38.5, 1.05, 27.5)
-	main.cam_dist = 9.0
-	await pwait(100)
-	await snap("20_gizmos")
 	main.cam_pitch = -0.28
 	main.cam_dist = 8.5
 	await pwait(40)
@@ -267,6 +263,10 @@ func run(m: Node3D) -> void:
 	h.global_position = Vector3(22.5, 2.5, 27.5)
 	await pwait(45)
 	await snap("19_blocks_far")
+	h.global_position = Vector3(38.5, 1.05, 27.5)
+	main.cam_dist = 9.0
+	await pwait(100)
+	await snap("20_gizmos")
 	main.cam_pitch = -0.28
 	main.cam_dist = 9.5
 	h.set_power(2)
@@ -276,4 +276,21 @@ func run(m: Node3D) -> void:
 	main.cam_pitch = -0.5
 	await pwait(30)
 	await snap("9_play_tower_top")
+	main.stop_play()
+	ed.view = 0
+	ed.focus = Vector3(19, 1, 27)
+	ed.yaw = 0.25
+	ed.pitch = -0.6
+	ed.dist = 15
+	await wait(6)
+	await snap("21_enemies_editor")
+	ed.part = "grub"
+	await click(ed._toggle_btn_rules.get_global_rect().get_center())
+	await wait(3)
+	print("E2E Rules button opens the stage rules: ", ed._rules_panel.visible)
+	await click(ed._time_btn.get_global_rect().get_center())
+	await wait(2)
+	print("E2E tapping the time rule sets 60 seconds: ", st.rules["time"] == 60)
+	await snap("22_rules")
+	st.rules["time"] = 0
 	get_tree().quit(0)

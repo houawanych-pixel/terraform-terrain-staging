@@ -8,8 +8,15 @@ var vel := Vector3.ZERO
 var life := 7.0
 var alive := true
 var vy := 0.0
+var grav := 0.0          # above 0 the shot arcs (thrown wrenches)
+var look := "ball"
 
 func _ready() -> void:
+	if look == "wrench":
+		var w := MeshLib._mi(MeshLib.plate([PackedVector2Array([Vector2(-0.3, -0.05), Vector2(0.12, -0.05), Vector2(0.2, -0.16), Vector2(0.32, -0.1), Vector2(0.24, 0), Vector2(0.32, 0.1), Vector2(0.2, 0.16), Vector2(0.12, 0.05), Vector2(-0.3, 0.05)])], 0.06), MeshLib._mat(Color(0.8, 0.82, 0.88), 0.3, 0.0, 0.8))
+		w.name = "Spin"
+		add_child(w)
+		return
 	var m := MeshLib._mi(MeshLib._ball(1.0), MeshLib._mat(Color(0.12, 0.12, 0.15), 0.35, 0.0, 0.6))
 	m.scale = Vector3.ONE * 0.3
 	add_child(m)
@@ -30,6 +37,9 @@ func pop() -> void:
 
 func _physics_process(dt: float) -> void:
 	life -= dt
+	vel.y -= grav * dt
+	if look == "wrench":
+		get_node("Spin").rotation.z -= dt * 14.0
 	var np := global_position + vel * dt
 	if life <= 0.0 or stage.solid_at(stage.cell_of(np)):
 		pop()

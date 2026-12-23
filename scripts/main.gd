@@ -206,6 +206,7 @@ func start_play() -> void:
 	hero.reached_goal.connect(func(): _win_t = 2.5; play_ui.banner = "Stage clear!"; play_ui.queue_redraw())
 	hero.hud_changed.connect(func(): play_ui.queue_redraw())
 	hero.fired.connect(_on_fire)
+	var spawned := {}
 	for c in stage.grid:
 		var p: String = stage.grid[c]["p"]
 		if p == "updraft":
@@ -240,8 +241,18 @@ func start_play() -> void:
 			e.stage = stage
 			e.hero = hero
 			e.turn = stage.grid[c].get("r", 0)
+			if p != "boss":
+				e.variant = String(stage.grid[c].get("c", "normal"))
 			enemies.add_child(e)
 			e.global_position = Vector3(c.x + 0.5, c.y, c.z + 0.5)
+			if p != "boss":
+				e.home = e.global_position
+			spawned[c] = e
+	# an enemy placed right on top of another rides on it as a stack
+	for c: Vector3i in spawned:
+		var under = spawned.get(c + Vector3i.DOWN)
+		if under != null and under.kind != "boss" and spawned[c].kind != "boss":
+			spawned[c].base = under
 	cam.projection = Camera3D.PROJECTION_PERSPECTIVE
 	cam.fov = 60
 	play_ui.reset()
