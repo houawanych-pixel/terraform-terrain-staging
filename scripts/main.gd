@@ -71,6 +71,7 @@ func _ready() -> void:
 	var special := args.has("--selftest") or args.has("--shots")
 	if special or not stage.load_file(editor.SAVE_PATH):
 		Demo.build(stage)
+	editor._update_count()
 	if args.has("--selftest"):
 		var t = load("res://tests/tests.gd").new()
 		add_child(t)
