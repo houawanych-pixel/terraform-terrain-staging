@@ -208,6 +208,7 @@ func _land(p: Vector3) -> void:
 	state = "idle"
 	state_t = 2.0
 	_air = Vector3.ZERO
+	Sfx.play("quake", -5.0)
 	stage.fx.emit("pound", p)
 	stage.fx.emit("pound", p + Vector3(1.2, 0, 0))
 	stage.fx.emit("pound", p + Vector3(-1.2, 0, 0))
@@ -253,6 +254,7 @@ func damage(n: float, flash := 1.0) -> void:
 		return
 	hp -= n
 	inv = flash
+	Sfx.play("bosshit" if hp > 0.001 else "bossdown", -5.0)
 	stage.fx.emit("spark", global_position + Vector3(0, 2.6 * sc, 0))
 	if hp <= 0.001:
 		alive = false

@@ -2,7 +2,7 @@
 
 What a full stage-maker toolbox needs, and where this game stands. Every part here is our own design and name.
 
-## In the game (v1.0)
+## In the game (v1.1)
 - Terrain: ground, steep slope, gentle slope, hard block, brick, spark box (coin / growth / ember / frost / glide / shield inside), ice block, power block, on/off switch, switch blocks (red / blue), blink blocks (two sets), hidden block, cloud block, falling block, spike block, bounce block, conveyor, burner
 - Items: coin, frozen coin, growth, ember, frost, glide and shield canisters, suit keys (heart, spade, diamond, club)
 - Hero moves: run, jump, twirl (safe on spikes), wall jump, ground pound, bouncing shot (tap), straight shot (hold, then let go), ladder climb, glide
@@ -19,5 +19,5 @@ What a full stage-maker toolbox needs, and where this game stands. Every part he
 - Bosses: each boss type on its own mech model (needs light game copies of the mech models)
 - Power-ups: more suits (climb, dig, shell helmet), extra life
 - Other heroes: sword, float, arm cannon, blaster types
-- Sound and music per theme
+- Music per theme (sounds are in: 24 effects and a background sound for each theme)
 - An optional nicer final render

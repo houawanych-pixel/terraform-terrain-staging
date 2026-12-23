@@ -46,6 +46,7 @@ var _toggle_btn_rules: Button
 var _time_btn: Button
 var _need_btn: Button
 var _theme_btn: Button
+var _sound_btn: Button
 var _cat_boxes := {}
 var _pal_btns := {}
 var _arrow_btns := []
@@ -330,6 +331,7 @@ func _build_ui() -> void:
 	_time_btn = _btn("", cycle_time, rvb, Vector2(460, 56))
 	_need_btn = _btn("", cycle_need, rvb, Vector2(460, 56))
 	_theme_btn = _btn("", cycle_theme, rvb, Vector2(460, 56))
+	_sound_btn = _btn("", toggle_sound, rvb, Vector2(460, 56))
 	_btn("Done", _toggle_rules, rvb, Vector2(460, 50))
 	_rules_panel.visible = false
 	_rules_refresh()
@@ -408,10 +410,15 @@ func _rules_refresh() -> void:
 	_time_btn.text = "Time limit: " + ("none" if t == 0 else "%d seconds" % t)
 	_need_btn.text = "To clear: " + Parts.NEED_TEXT[stage.rules.get("need", "goal")]
 	_theme_btn.text = "Theme: " + MeshLib.THEMES[stage.rules.get("theme", "meadow")]["name"]
+	_sound_btn.text = "Sound: " + ("on" if Sfx.on else "off")
 
 func cycle_time() -> void:
 	var i: int = Parts.TIMES.find(int(stage.rules.get("time", 0)))
 	stage.rules["time"] = Parts.TIMES[(i + 1) % Parts.TIMES.size()]
+	_rules_refresh()
+
+func toggle_sound() -> void:
+	Sfx.set_on(not Sfx.on)
 	_rules_refresh()
 
 func cycle_theme() -> void:

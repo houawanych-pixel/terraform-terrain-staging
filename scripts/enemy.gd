@@ -266,7 +266,7 @@ func _touch_hero() -> void:
 		kick_grace = 0.35
 		if from_above:
 			hero.bounce()
-		hero.sfx("break")
+		Sfx.play("kick")
 		return
 	if shell == "slide":
 		if from_above:
@@ -324,6 +324,7 @@ func hit_by(shot: String) -> bool:
 		return false
 	if shot == "frost":
 		_set_frozen(true)
+		Sfx.play("frost", -12.0)
 		return true
 	if frozen_t > 0.0:
 		_set_frozen(false)
@@ -358,12 +359,14 @@ func collapse() -> void:
 	down_t = float(props().get("revive", 4.0))
 	_vis.scale = Vector3(1.25, 0.22, 1.25)
 	_vis.position.y = 0.12
+	Sfx.play("stomp")
 	stage.fx.emit("pound", global_position)
 
 func squash() -> void:
 	if not alive:
 		return
 	alive = false
+	Sfx.play("stomp")
 	defeated.emit(kind, global_position)
 	var tw := create_tween()
 	tw.tween_property(_vis, "scale", Vector3(1.4, 0.1, 1.4), 0.12)

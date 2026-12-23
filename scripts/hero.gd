@@ -91,12 +91,6 @@ func _ready() -> void:
 	_shadow.material_override = sm
 	_shadow.top_level = true
 	add_child(_shadow)
-	for s in ["jump", "coin", "break", "land"]:
-		var p := AudioStreamPlayer.new()
-		p.stream = load("res://assets/%s.ogg" % s)
-		p.volume_db = -8
-		add_child(p)
-		_snd[s] = p
 	_apply_size()
 
 func _find_anim(n: Node) -> AnimationPlayer:
@@ -109,8 +103,7 @@ func _find_anim(n: Node) -> AnimationPlayer:
 	return null
 
 func sfx(s: String) -> void:
-	if _snd.has(s) and _snd[s].stream != null:
-		_snd[s].play()
+	Sfx.play(s)
 
 func height() -> float:
 	return 1.0 if power == 0 else 1.5
@@ -218,11 +211,12 @@ func _physics_process(dt: float) -> void:
 			float_t = 1.3
 			_jump_cut = false
 			_coyote = 0.0
-			sfx("jump")
+			sfx("twirl")
 		elif twirl_air_ready:
 			twirl_air_ready = false
 			twirling = 1.0
 			float_t = 0.8
+			sfx("twirl")
 			vy = maxf(vy, 4.0)
 	if Ctl.take("pound") and not on_floor and not pounding:
 		pounding = true
@@ -239,6 +233,7 @@ func _physics_process(dt: float) -> void:
 			fire_cd = 0.35
 			var f := Vector3(cos(facing), 0, -sin(facing))
 			fired.emit(global_position + Vector3(0, height() * 0.6, 0) + f * 0.5, f, "ember" if power == 2 else "frost", charge >= CHARGE_TIME)
+			sfx("shot" if power == 2 else "frost")
 		charge = 0.0
 		hud_changed.emit()
 
@@ -297,7 +292,7 @@ func _physics_process(dt: float) -> void:
 		_jump_cut = false
 		twirl_air_ready = true
 		_coyote = 0.0
-		sfx("jump")
+		sfx("spring")
 	elif is_on_floor():
 		if pounding:
 			var c := _cell_below()
@@ -307,7 +302,7 @@ func _physics_process(dt: float) -> void:
 				pounding = false
 				velocity.y = 4.5
 				stage.fx.emit("pound", global_position)
-				sfx("land")
+				sfx("pound")
 		elif not on_floor and vy < -6.0:
 			sfx("land")
 	_try_doors()
@@ -353,7 +348,7 @@ func _try_doors() -> void:
 			if keys[suit] <= 0:
 				keys.erase(suit)
 			stage.open_door(c)
-			sfx("break")
+			sfx("door")
 			hud_changed.emit()
 			return
 
@@ -376,6 +371,7 @@ func hurt(from: Vector3) -> void:
 		die()
 		return
 	set_power(1 if power >= 2 else 0)
+	sfx("hurt")
 	invuln = 1.6
 	var away := global_position - from
 	away.y = 0
@@ -387,6 +383,7 @@ func die() -> void:
 	if dead:
 		return
 	dead = true
+	sfx("fail")
 	_pivot.visible = false
 	_shadow.visible = false
 	died.emit()
@@ -400,5 +397,6 @@ func win() -> void:
 	if won:
 		return
 	won = true
+	sfx("clear")
 	velocity = Vector3.ZERO
 	reached_goal.emit()

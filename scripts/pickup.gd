@@ -68,7 +68,7 @@ func _process(dt: float) -> void:
 				hero.global_position = other.global_position + Vector3(0, -0.45, 0)
 				hero.velocity = Vector3.ZERO
 				stage.fx.emit("rift", other.global_position)
-				hero.sfx("jump")
+				hero.sfx("rift")
 		return
 	if kind == "spring":
 		var fs := Vector2(hero.global_position.x - c.x, hero.global_position.z - c.z).length()
@@ -78,14 +78,14 @@ func _process(dt: float) -> void:
 			hero.pounding = false
 			hero.twirl_air_ready = true
 			hero.jump_cut_off()
-			hero.sfx("jump")
+			hero.sfx("spring")
 			_spring_t = 0.5
 		return
 	if kind == "checkpoint":
 		if not pressed and Vector2(hero.global_position.x - c.x, hero.global_position.z - c.z).length() < 0.8 and absf(hero.global_position.y - (c.y - 0.5)) < 1.6:
 			pressed = true
 			main.set_checkpoint(self)
-			hero.sfx("coin")
+			hero.sfx("checkpoint")
 		return
 	if kind == "pswitch":
 		if pressed:
@@ -97,6 +97,7 @@ func _process(dt: float) -> void:
 			get_child(0).get_node("Dome").scale.y = 0.25
 			get_child(0).get_node("Dome").position.y = -0.29
 			hero.bounce()
+			hero.sfx("switch")
 			main.press_switch()
 		return
 	if hp.distance_to(c) < 0.45 + hero.height() * 0.5:
@@ -107,19 +108,19 @@ func _process(dt: float) -> void:
 			"grow":
 				if hero.power < 1:
 					hero.set_power(1)
-				hero.sfx("coin")
+				hero.sfx("powerup")
 			"ember":
 				hero.set_power(2)
-				hero.sfx("coin")
+				hero.sfx("powerup")
 			"frost":
 				hero.set_power(3)
-				hero.sfx("coin")
+				hero.sfx("powerup")
 			"glide":
 				hero.set_power(4)
-				hero.sfx("coin")
+				hero.sfx("powerup")
 			"shield":
 				hero.shield_t = 12.0
-				hero.sfx("coin")
+				hero.sfx("powerup")
 				hero.hud_changed.emit()
 			"key":
 				hero.add_key(variant)

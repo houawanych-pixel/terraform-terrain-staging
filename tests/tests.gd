@@ -84,6 +84,8 @@ func run(m: Node3D) -> void:
 	await t_enemies9()
 	print("== Boss types, glide, shield, blink blocks, themes ==")
 	await t_v10()
+	print("== Sounds ==")
+	await t_sounds()
 	print("== Sample stage ==")
 	await t_demo()
 	print("RESULT: %d passed, %d failed" % [passed, failed])
@@ -1236,6 +1238,41 @@ func t_v10() -> void:
 	ok(stage.rules["theme"] == "desert", "the theme is saved with the stage")
 	stage.rules["theme"] = "meadow"
 	main.apply_theme()
+
+func t_sounds() -> void:
+	var missing := []
+	for n in Sfx.NAMES + Sfx.OLD:
+		if not Sfx.has(n):
+			missing.append(n)
+	ok(missing.is_empty(), "every sound file loads (%d sounds) %s" % [Sfx.NAMES.size() + Sfx.OLD.size(), str(missing)])
+	for th in Parts.THEME_LIST:
+		if not ResourceLoader.exists("res://assets/sfx/amb_%s.mp3" % th):
+			missing.append(th)
+	ok(missing.is_empty(), "every theme has its background sound")
+	# everything the earlier tests did should have asked for its sound
+	var silent := []
+	for n in Sfx.NAMES + Sfx.OLD:
+		if int(Sfx.counts.get(n, 0)) == 0:
+			silent.append(n)
+	ok(silent.is_empty(), "each sound was triggered by its action during the tests %s" % str(silent))
+	arena()
+	put(Vector3i(9, 1, 7), "grub", {"r": 1})
+	pen(Vector3i(9, 1, 7))
+	var h := await play()
+	var before := int(Sfx.counts.get("stomp", 0))
+	var tw := int(Sfx.counts.get("twirl", 0))
+	await stomp(h, foe("grub"))
+	await frames(4)
+	ok(int(Sfx.counts.get("stomp", 0)) == before + 1, "a stomp plays the stomp sound once")
+	drop_at(h, Vector3(4.5, 1.0, 4.5))
+	await frames(10)
+	await tap("twirl", 2)
+	await frames(5)
+	ok(int(Sfx.counts.get("twirl", 0)) == tw + 1, "a twirl plays the twirl sound")
+	main.stop_play()
+	ed.toggle_sound()
+	ok(not Sfx.on, "the Rules panel can turn sound off")
+	ed.toggle_sound()
 
 func t_demo() -> void:
 	Demo.build(stage)

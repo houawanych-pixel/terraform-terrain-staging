@@ -148,6 +148,7 @@ func apply_theme() -> void:
 	_sky_mat.ground_bottom_color = d["sea"].darkened(0.4)
 	_sea_mat.albedo_color = d["sea"]
 	_sun.light_energy = d["sun"]
+	Sfx.ambience(t)
 	_env.ambient_light_energy = d["amb"]
 
 func _make_icons() -> void:
@@ -307,6 +308,7 @@ func _fire_cannons(dt: float) -> void:
 		actors.add_child(b)
 		b.global_position = stage.center(c) + Vector3(d) * 0.8
 		_burst(b.global_position, Color(0.8, 0.8, 0.8), 5)
+		Sfx.play("cannon", -14.0)
 
 ## How many things the stage rule still asks for before the goal opens.
 func need_left() -> int:
@@ -413,6 +415,8 @@ func _physics_process(dt: float) -> void:
 func _on_toggled() -> void:
 	if hero == null:
 		return
+	if Engine.get_physics_frames() - stage._flip_frame < 2:
+		Sfx.play("switch")
 	for i in 4:
 		var c: Vector3i = stage.cell_of(hero.global_position + Vector3(0, 0.4, 0))
 		if stage.part_at(c) == "tblock":
@@ -547,12 +551,14 @@ func _on_fx(kind: String, pos: Vector3) -> void:
 				hero.sfx("break")
 		"melt":
 			_burst(pos, Color(0.7, 0.9, 1.0), 12)
+			Sfx.play("shatter", -12.0)
 		"pound":
 			_burst(pos, Color(0.9, 0.9, 0.85), 10)
 		"spark":
 			_burst(pos, Color(1.0, 0.95, 0.5), 8)
 		"power":
 			_burst(pos, Color(1.0, 0.86, 0.2), 20)
+			Sfx.play("quake")
 			if hero != null:
 				hero.sfx("break")
 		"door":
