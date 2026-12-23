@@ -21,6 +21,10 @@ var switch_t := 0.0
 var _sw_bricks := []
 var _sw_coins := []
 var _cannons := []
+var _sky_mat: ProceduralSkyMaterial
+var _sea_mat: StandardMaterial3D
+var _sun: DirectionalLight3D
+var _env: Environment
 var play_t := 0.0
 var time_left := 0.0
 var checkpoint = null     # where the hero restarts after touching a checkpoint flag
@@ -83,6 +87,7 @@ func _ready() -> void:
 	if special or not stage.load_file(editor.SAVE_PATH):
 		Demo.build(stage)
 	editor._update_count()
+	apply_theme()
 	if args.has("--selftest"):
 		var t = load("res://tests/tests.gd").new()
 		add_child(t)
@@ -96,6 +101,8 @@ func _build_world() -> void:
 	var env := Environment.new()
 	var sky := Sky.new()
 	var sm := ProceduralSkyMaterial.new()
+	_sky_mat = sm
+	_env = env
 	sm.sky_top_color = Color(0.2, 0.42, 0.8)
 	sm.sky_horizon_color = Color(0.8, 0.86, 0.92)
 	sm.ground_bottom_color = Color(0.1, 0.25, 0.4)
@@ -110,6 +117,7 @@ func _build_world() -> void:
 	we.environment = env
 	add_child(we)
 	var sun := DirectionalLight3D.new()
+	_sun = sun
 	sun.rotation = Vector3(deg_to_rad(-52), deg_to_rad(-38), 0)
 	sun.light_energy = 1.15
 	sun.shadow_enabled = true
@@ -121,10 +129,26 @@ func _build_world() -> void:
 	sea.mesh = pm
 	var wm := StandardMaterial3D.new()
 	wm.albedo_color = Color(0.13, 0.42, 0.66)
+	_sea_mat = wm
 	wm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	sea.material_override = wm
 	sea.position = Vector3(24, -2.5, 16)
 	add_child(sea)
+
+## Applies the stage's theme: ground images, sky, light and the sea below.
+func apply_theme() -> void:
+	var t: String = stage.rules.get("theme", "meadow")
+	if not MeshLib.THEMES.has(t):
+		t = "meadow"
+	MeshLib.set_theme(t)
+	var d: Dictionary = MeshLib.THEMES[t]
+	_sky_mat.sky_top_color = d["sky"]
+	_sky_mat.sky_horizon_color = d["hor"]
+	_sky_mat.ground_horizon_color = d["hor"]
+	_sky_mat.ground_bottom_color = d["sea"].darkened(0.4)
+	_sea_mat.albedo_color = d["sea"]
+	_sun.light_energy = d["sun"]
+	_env.ambient_light_energy = d["amb"]
 
 func _make_icons() -> void:
 	var vp := SubViewport.new()
@@ -225,7 +249,7 @@ func start_play() -> void:
 			ic.hero = hero
 			actors.add_child(ic)
 			ic.global_position = stage.center(c)
-		elif p in ["coin", "grow", "ember", "frost", "goal", "key", "rift", "pswitch", "spring", "checkpoint"]:
+		elif p in ["coin", "grow", "ember", "frost", "goal", "key", "rift", "pswitch", "spring", "checkpoint", "glide", "shield"]:
 			_spawn_pickup(p, stage.center(c), 0.0, String(stage.grid[c].get("c", "")))
 		elif p == "burner":
 			var fl := MeshLib._mi(MeshLib.lathe([Vector2(0, 0), Vector2(0.24, 0.12), Vector2(0.3, 0.5), Vector2(0.2, 1.3), Vector2(0, 2.0)], 8), MeshLib._mat(Color(1.0, 0.5, 0.1, 0.85), 0.5, 2.5))
@@ -241,12 +265,10 @@ func start_play() -> void:
 			e.stage = stage
 			e.hero = hero
 			e.turn = stage.grid[c].get("r", 0)
-			if p != "boss":
-				e.variant = String(stage.grid[c].get("c", "normal"))
+			e.variant = String(stage.grid[c].get("c", "stalker" if p == "boss" else "normal"))
 			enemies.add_child(e)
 			e.global_position = Vector3(c.x + 0.5, c.y, c.z + 0.5)
-			if p != "boss":
-				e.home = e.global_position
+			e.home = e.global_position
 			spawned[c] = e
 	# an enemy placed right on top of another rides on it as a stack
 	for c: Vector3i in spawned:
@@ -321,7 +343,16 @@ func burner_on() -> bool:
 func _physics_process(dt: float) -> void:
 	if mode != "play" or hero == null or actors == null:
 		return
+	var blink_before := floori(play_t / 2.0)
+	var shield_before := ceili(hero.shield_t)
 	play_t += dt
+	if floori(play_t / 2.0) != blink_before:
+		stage.blink()
+	if hero.shield_t > 0.0:
+		if ceili(hero.shield_t - dt) != shield_before:
+			play_ui.queue_redraw()
+		if not headless and fmod(play_t, 0.2) < dt:
+			_burst(hero.global_position + Vector3(0, hero.height() * 0.6, 0), Color(1.0, 0.9, 0.3), 3)
 	if _need_say > 0.0:
 		_need_say -= dt
 		if _need_say <= 0.0 and not hero.dead and not hero.won:

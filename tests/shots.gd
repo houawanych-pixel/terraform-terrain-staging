@@ -293,4 +293,10 @@ func run(m: Node3D) -> void:
 	print("E2E tapping the time rule sets 60 seconds: ", st.rules["time"] == 60)
 	await snap("22_rules")
 	st.rules["time"] = 0
+	ed._toggle_rules()
+	for th in ["desert", "snow", "night", "lava"]:
+		ed.cycle_theme()
+		await wait(4)
+		await snap("23_theme_" + th)
+	ed.cycle_theme()
 	get_tree().quit(0)

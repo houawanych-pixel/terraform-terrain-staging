@@ -244,6 +244,9 @@ func _touch_hero() -> void:
 	var dy := hp.y - global_position.y
 	if dy > 0.95 * tall() + 0.05 or dy < -hero.height():
 		return
+	if hero.shield_t > 0.0:
+		squash()
+		return
 	var from_above: bool = hero.velocity.y < -0.5 and dy > 0.3 * tall()
 	if frozen_t > 0.0:
 		if from_above:        # a frozen enemy shatters under a stomp

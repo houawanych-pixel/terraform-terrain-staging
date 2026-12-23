@@ -15,7 +15,7 @@ var active := true
 var tool := "build"
 var part := "ground"
 var turn := 0
-var variant := {"grub": "normal", "bramble": "normal", "scrapbot": "normal", "ironcap": "normal", "shellback": "normal", "lobber": "normal", "flit": "normal", "shade": "normal", "snapper": "normal", "lift": "east", "tblock": "red", "box": "coin", "door": "heart", "key": "heart", "rift": "A"}
+var variant := {"boss": "stalker", "blink": "first", "grub": "normal", "bramble": "normal", "scrapbot": "normal", "ironcap": "normal", "shellback": "normal", "lobber": "normal", "flit": "normal", "shade": "normal", "snapper": "normal", "lift": "east", "tblock": "red", "box": "coin", "door": "heart", "key": "heart", "rift": "A"}
 var layer := 1
 var depth := 13
 var view := 0
@@ -45,6 +45,7 @@ var _rules_panel: PanelContainer
 var _toggle_btn_rules: Button
 var _time_btn: Button
 var _need_btn: Button
+var _theme_btn: Button
 var _cat_boxes := {}
 var _pal_btns := {}
 var _arrow_btns := []
@@ -328,6 +329,7 @@ func _build_ui() -> void:
 	rvb.add_child(rl)
 	_time_btn = _btn("", cycle_time, rvb, Vector2(460, 56))
 	_need_btn = _btn("", cycle_need, rvb, Vector2(460, 56))
+	_theme_btn = _btn("", cycle_theme, rvb, Vector2(460, 56))
 	_btn("Done", _toggle_rules, rvb, Vector2(460, 50))
 	_rules_panel.visible = false
 	_rules_refresh()
@@ -405,10 +407,17 @@ func _rules_refresh() -> void:
 	var t := int(stage.rules.get("time", 0))
 	_time_btn.text = "Time limit: " + ("none" if t == 0 else "%d seconds" % t)
 	_need_btn.text = "To clear: " + Parts.NEED_TEXT[stage.rules.get("need", "goal")]
+	_theme_btn.text = "Theme: " + MeshLib.THEMES[stage.rules.get("theme", "meadow")]["name"]
 
 func cycle_time() -> void:
 	var i: int = Parts.TIMES.find(int(stage.rules.get("time", 0)))
 	stage.rules["time"] = Parts.TIMES[(i + 1) % Parts.TIMES.size()]
+	_rules_refresh()
+
+func cycle_theme() -> void:
+	var i: int = Parts.THEME_LIST.find(stage.rules.get("theme", "meadow"))
+	stage.rules["theme"] = Parts.THEME_LIST[(i + 1) % Parts.THEME_LIST.size()]
+	main.apply_theme()
 	_rules_refresh()
 
 func cycle_need() -> void:
@@ -856,7 +865,8 @@ func select_cell(c: Vector3i) -> void:
 
 func _new_stage() -> void:
 	Demo.flat(stage)
-	stage.rules = {"time": 0, "need": "goal"}
+	stage.rules = {"time": 0, "need": "goal", "theme": "meadow"}
+	main.apply_theme()
 	undo_stack.clear()
 	sel = null
 	_update_count()
@@ -867,6 +877,7 @@ func _save() -> void:
 
 func _load() -> void:
 	if stage.load_file(SAVE_PATH):
+		main.apply_theme()
 		undo_stack.clear()
 		sel = null
 		_update_count()

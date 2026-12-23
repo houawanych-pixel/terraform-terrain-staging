@@ -80,7 +80,7 @@ func _draw() -> void:
 	if hero != null:
 		var r := Rect2(size.x * 0.5 - 170, 12, 340, 48)
 		draw_style_box(_box(Color(0.06, 0.08, 0.13, 0.85)), r)
-		var pw: String = ["Small", "Grown", "Ember", "Frost"][hero.power]
+		var pw: String = ["Small", "Grown", "Ember", "Frost", "Glide"][hero.power]
 		draw_string(f, r.position + Vector2(0, 32), "Coins %d     Power: %s" % [hero.coins, pw], HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 20, Color(1, 0.92, 0.6))
 		var kx := size.x * 0.5 + 186
 		for suit in Parts.SUITS:
@@ -99,13 +99,13 @@ func _draw() -> void:
 			kx += 54
 		var bs = main.boss_near()
 		if bs != null:
-			var br2 := Rect2(size.x * 0.5 - 150, size.y - 54, 300, 40)
+			var br2 := Rect2(size.x * 0.5 - 160, size.y - 54, 320, 40)
 			draw_style_box(_box(Color(0.06, 0.08, 0.13, 0.9)), br2)
-			draw_string(f, br2.position + Vector2(14, 27), "Mech boss", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.WHITE)
+			draw_string(f, br2.position + Vector2(10, 27), bs.title(), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.WHITE)
 			for i in 3:
 				var full: bool = bs.hp > i + 0.25
 				var half: bool = bs.hp > i and not full
-				draw_rect(Rect2(br2.position + Vector2(140 + i * 50, 9), Vector2(42, 22)), Color(0.95, 0.3, 0.25) if full else (Color(0.95, 0.6, 0.25) if half else Color(0.25, 0.25, 0.3)))
+				draw_rect(Rect2(br2.position + Vector2(164 + i * 50, 9), Vector2(42, 22)), Color(0.95, 0.3, 0.25) if full else (Color(0.95, 0.6, 0.25) if half else Color(0.25, 0.25, 0.3)))
 		if main.time_left > 0.0 or int(main.stage.rules.get("time", 0)) > 0:
 			var tr := Rect2(size.x - 150, 12, 138, 48)
 			draw_style_box(_box(Color(0.06, 0.08, 0.13, 0.85)), tr)
@@ -115,6 +115,10 @@ func _draw() -> void:
 			var nr := Rect2(146, 12, 190, 48)
 			draw_style_box(_box(Color(0.06, 0.08, 0.13, 0.85)), nr)
 			draw_string(f, nr.position + Vector2(0, 32), ("Coins left %d" if need == "coins" else "Enemies left %d") % main.need_left(), HORIZONTAL_ALIGNMENT_CENTER, nr.size.x, 18, Color(0.6, 1.0, 0.8))
+		if hero.shield_t > 0.0:
+			var shr := Rect2(size.x * 0.5 - 90, 104 if main.switch_t > 0.0 else 66, 180, 34)
+			draw_style_box(_box(Color(0.7, 0.55, 0.05, 0.9)), shr)
+			draw_string(f, shr.position + Vector2(0, 24), "Shield  %d" % ceili(hero.shield_t), HORIZONTAL_ALIGNMENT_CENTER, shr.size.x, 18, Color.WHITE)
 		if main.switch_t > 0.0:
 			var sr := Rect2(size.x * 0.5 - 90, 66, 180, 34)
 			draw_style_box(_box(Color(0.1, 0.2, 0.6, 0.9)), sr)
@@ -128,7 +132,7 @@ func _draw() -> void:
 		var on: bool = Ctl.held[BTNS[i][0]]
 		var col: Color = BTNS[i][2]
 		if BTNS[i][0] == "fire":
-			if hero == null or hero.power < 2:
+			if hero == null or not hero.power in [2, 3]:
 				col = Color(0.4, 0.4, 0.45)
 			elif hero.power == 3:
 				col = Color(0.25, 0.7, 0.95)

@@ -8,6 +8,29 @@ static var _noise: FastNoiseLite
 # ---------------------------------------------------------------- cheap blocks
 # Every block is a plain 12-triangle cube wearing a small flat image, baked once at start.
 
+const THEMES := {
+	"meadow": {"name": "Meadow", "top": Color(0.19, 0.42, 0.13), "col": Color(0.46, 0.31, 0.19), "sky": Color(0.2, 0.42, 0.8), "hor": Color(0.8, 0.86, 0.92), "sea": Color(0.13, 0.42, 0.66), "sun": 1.15, "amb": 0.55},
+	"desert": {"name": "Desert", "top": Color(0.52, 0.42, 0.22), "col": Color(0.5, 0.34, 0.2), "sky": Color(0.22, 0.48, 0.85), "hor": Color(0.96, 0.88, 0.7), "sea": Color(0.7, 0.55, 0.3), "sun": 1.3, "amb": 0.6},
+	"snow": {"name": "Snow", "top": Color(0.62, 0.66, 0.72), "col": Color(0.36, 0.4, 0.5), "sky": Color(0.42, 0.58, 0.8), "hor": Color(0.9, 0.93, 0.97), "sea": Color(0.5, 0.66, 0.8), "sun": 1.0, "amb": 0.65},
+	"night": {"name": "Night", "top": Color(0.1, 0.25, 0.2), "col": Color(0.25, 0.2, 0.25), "sky": Color(0.02, 0.03, 0.1), "hor": Color(0.1, 0.12, 0.28), "sea": Color(0.03, 0.08, 0.18), "sun": 0.5, "amb": 0.4},
+	"lava": {"name": "Lava", "top": Color(0.2, 0.18, 0.18), "col": Color(0.2, 0.12, 0.1), "sky": Color(0.12, 0.03, 0.03), "hor": Color(0.55, 0.2, 0.08), "sea": Color(1.0, 0.38, 0.05), "sun": 0.85, "amb": 0.5},
+}
+static var theme := "meadow"
+
+## Switches the ground images to a theme. The same materials are kept, so every block changes at once.
+static func set_theme(t: String) -> void:
+	if not THEMES.has(t) or t == theme:
+		return
+	theme = t
+	for kind in ["ground", "dirt"]:
+		for face in 3:
+			_cache.erase("tex_%s_%d" % [kind, face])
+	for kind in ["ground", "dirt"]:
+		for face in 3:
+			var mk := "mat_%s_%d" % [kind, face]
+			if _cache.has(mk):
+				_cache[mk].albedo_texture = block_tex(kind, face)
+
 static func _n(u: float, v: float, f: float) -> float:
 	if _noise == null:
 		_noise = FastNoiseLite.new()
@@ -53,7 +76,7 @@ static func _px(kind: String, face: int, u: float, v: float, polys: Array) -> Co
 	var edge := minf(minf(u, 1.0 - u), minf(v, 1.0 - v))
 	var c := Color(0.5, 0.5, 0.5)
 	if kind == "ground" or kind == "dirt":
-		var d: Dictionary = Parts.DEFS["ground"]
+		var d: Dictionary = THEMES[theme]
 		var dirt: Color = d["col"] * (0.78 + 0.4 * n)
 		if _n(u, v, 11.0) > 0.72:
 			dirt = dirt * 0.78
@@ -299,6 +322,8 @@ static func vis_kind(part: String, data: Dictionary = {}, covered := false) -> S
 			return "toggle_red"
 		"tblock":
 			return "tblock_" + String(data.get("c", "red"))
+		"blink":
+			return "tblock_" + String(data.get("c", "first"))
 	return part
 
 ## Flat shape cut from an outline and given a little thickness (keys, rift stars).
@@ -359,6 +384,29 @@ static func lathe(profile: Array, segs: int, smooth := true) -> ArrayMesh:
 
 static func _rev(p: Vector2, a: float) -> Vector3:
 	return Vector3(p.x * cos(a), p.y, p.x * sin(a))
+
+const BOSS_LOOK := {
+	"stalker": {"scale": 1.0, "tint": Color(1, 1, 1)},
+	"charger": {"scale": 1.0, "tint": Color(1.0, 0.45, 0.4)},
+	"jumper": {"scale": 0.85, "tint": Color(0.5, 1.0, 0.55)},
+	"gunner": {"scale": 0.9, "tint": Color(1.0, 0.8, 0.35)},
+	"flyer": {"scale": 0.8, "tint": Color(0.55, 0.75, 1.0)},
+}
+
+## Paints every surface of a model with a colour wash (so one mech body can be five bosses).
+static func _tint(n: Node, col: Color) -> void:
+	if n is MeshInstance3D and n.mesh != null:
+		for i in n.mesh.get_surface_count():
+			var src: Material = n.get_active_material(i)
+			if src is BaseMaterial3D:
+				var key := "tint_%d_%s" % [src.get_instance_id(), col]
+				if not _cache.has(key):
+					var m2: BaseMaterial3D = src.duplicate()
+					m2.albedo_color = col
+					_cache[key] = m2
+				n.set_surface_override_material(i, _cache[key])
+	for c in n.get_children():
+		_tint(c, col)
 
 static func _mat(col: Color, rough := 0.6, emit := 0.0, metal := 0.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -497,9 +545,9 @@ static func prop(part: String, variant := "") -> Node3D:
 			var gc: Color = Parts.TOGGLE_COL.get(variant, Parts.TOGGLE_COL["red"])
 			n.add_child(_mi(line_box(), unlit(gc.lightened(0.2)), Vector3(-0.47, -0.47, -0.47), Vector3.ZERO, Vector3.ONE * 0.94))
 			n.add_child(_mi(lathe([Vector2(0, -0.2), Vector2(0.2, 0), Vector2(0, 0.2)], 4, false), unlit(Color(gc.r, gc.g, gc.b, 0.35))))
-		"grow", "ember", "frost":
+		"grow", "ember", "frost", "glide", "shield":
 			# a sealed canister with a symbol on it: arrow = grow, flame = ember, snowflake = frost
-			var cc: Color = {"grow": Color(0.25, 0.85, 0.4), "ember": Color(1.0, 0.45, 0.1), "frost": Color(0.35, 0.8, 1.0)}[part]
+			var cc: Color = {"grow": Color(0.25, 0.85, 0.4), "ember": Color(1.0, 0.45, 0.1), "frost": Color(0.35, 0.8, 1.0), "glide": Color(0.62, 0.45, 0.95), "shield": Color(0.98, 0.82, 0.2)}[part]
 			n.add_child(_mi(lathe([Vector2(0, -0.38), Vector2(0.2, -0.38), Vector2(0.27, -0.3), Vector2(0.27, 0.3), Vector2(0.2, 0.38), Vector2(0, 0.38)], 12), _mat(cc, 0.25, 0.35, 0.3)))
 			for yy in [-0.36, 0.36]:
 				n.add_child(_mi(lathe([Vector2(0.21, -0.05), Vector2(0.29, -0.05), Vector2(0.29, 0.05), Vector2(0.21, 0.05), Vector2(0.21, -0.05)], 12), _mat(Color(0.82, 0.84, 0.9), 0.3, 0.0, 0.7), Vector3(0, yy, 0)))
@@ -508,6 +556,14 @@ static func prop(part: String, variant := "") -> Node3D:
 				icon = [PackedVector2Array([Vector2(0, 0.42), Vector2(0.3, 0.08), Vector2(0.12, 0.08), Vector2(0.12, -0.4), Vector2(-0.12, -0.4), Vector2(-0.12, 0.08), Vector2(-0.3, 0.08)])]
 			elif part == "ember":
 				icon = [PackedVector2Array([Vector2(0, 0.44), Vector2(0.16, 0.18), Vector2(0.27, -0.08), Vector2(0.2, -0.32), Vector2(0, -0.44), Vector2(-0.2, -0.32), Vector2(-0.27, -0.08), Vector2(-0.11, 0.08), Vector2(-0.07, 0.28)])]
+			elif part == "glide":
+				icon = [PackedVector2Array([Vector2(-0.44, -0.2), Vector2(-0.1, 0.34), Vector2(0.44, 0.4), Vector2(0.2, 0.08), Vector2(0.36, 0.0), Vector2(0.08, -0.12), Vector2(0.18, -0.24), Vector2(-0.12, -0.28)])]
+			elif part == "shield":
+				var star := PackedVector2Array()
+				for k2 in 10:
+					var sa := PI / 2 + TAU * k2 / 10.0
+					star.append(Vector2(cos(sa), sin(sa)) * (0.46 if k2 % 2 == 0 else 0.2))
+				icon = [star]
 			else:
 				for k in 3:
 					var a := PI * k / 3.0
@@ -535,6 +591,11 @@ static func prop(part: String, variant := "") -> Node3D:
 			if scn != null:
 				var m := scn.instantiate() as Node3D
 				m.position.y = -0.5
+				m.rotation.y = PI / 2          # the model faces +Z; parts face +X
+				var info: Dictionary = BOSS_LOOK.get(variant, BOSS_LOOK["stalker"])
+				m.scale = Vector3.ONE * float(info["scale"])
+				if info["tint"] != Color(1, 1, 1):
+					_tint(m, info["tint"])
 				n.add_child(m)
 			else:
 				var steel := _mat(Color(0.2, 0.2, 0.24), 0.35, 0.0, 0.7)

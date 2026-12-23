@@ -22,6 +22,8 @@ var coins := 0
 var keys := {}
 var rift_cd := 0.0
 var climbing := false
+var shield_t := 0.0       # seconds of shield left: nothing hurts, enemies are knocked out on touch
+var gliding := false
 var ladder_cd := 0.0
 var twirling := 0.0        # above 0 for the whole time a twirl is in the air
 var float_t := 0.0         # how long the twirl still slows the fall
@@ -144,6 +146,7 @@ func _physics_process(dt: float) -> void:
 	fire_cd = maxf(0.0, fire_cd - dt)
 	rift_cd = maxf(0.0, rift_cd - dt)
 	ladder_cd = maxf(0.0, ladder_cd - dt)
+	shield_t = maxf(0.0, shield_t - dt)
 	float_t = maxf(0.0, float_t - dt)
 	_jump_buf = maxf(0.0, _jump_buf - dt)
 	var on_floor := is_on_floor()
@@ -226,13 +229,13 @@ func _physics_process(dt: float) -> void:
 		pound_stall = 0.16
 		twirling = 0.0
 	Ctl.take("fire")
-	if Ctl.held["fire"] and power >= 2:
+	if Ctl.held["fire"] and (power == 2 or power == 3):
 		var was := charge >= CHARGE_TIME
 		charge += dt
 		if charge >= CHARGE_TIME and not was:
 			hud_changed.emit()
 	if Ctl.take_release("fire"):
-		if power >= 2 and fire_cd <= 0.0:
+		if (power == 2 or power == 3) and fire_cd <= 0.0:
 			fire_cd = 0.35
 			var f := Vector3(cos(facing), 0, -sin(facing))
 			fired.emit(global_position + Vector3(0, height() * 0.6, 0) + f * 0.5, f, "ember" if power == 2 else "frost", charge >= CHARGE_TIME)
@@ -254,6 +257,10 @@ func _physics_process(dt: float) -> void:
 			g = 0.0
 	vy -= g * dt
 	vy = maxf(vy, -30.0)
+	# glide power: holding Jump in the air turns a fall into a slow glide
+	gliding = power == 4 and Ctl.held["jump"] and not on_floor and not pounding and not climbing and vy < -2.5
+	if gliding:
+		vy = -2.5
 	var rising := vy > 0.0
 	# conveyor belts carry the hero along
 	var belt := Vector3.ZERO
@@ -363,7 +370,7 @@ func bounce(strong := false) -> void:
 	twirl_air_ready = true
 
 func hurt(from: Vector3) -> void:
-	if invuln > 0.0 or dead or won:
+	if invuln > 0.0 or dead or won or shield_t > 0.0:
 		return
 	if power == 0:
 		die()

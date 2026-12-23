@@ -2,8 +2,8 @@ extends Node
 ## Every part you can place in a stage. One place to add new ones.
 
 const ORDER := ["ground", "slope", "gslope", "stone", "brick", "box", "ice", "powblock",
-	"toggle", "tblock", "hidden", "cloud", "falling", "spikes", "bouncer", "conveyor", "burner",
-	"coin", "fcoin", "grow", "ember", "frost", "key",
+	"toggle", "tblock", "blink", "hidden", "cloud", "falling", "spikes", "bouncer", "conveyor", "burner",
+	"coin", "fcoin", "grow", "ember", "frost", "glide", "shield", "key",
 	"grub", "bramble", "scrapbot", "ironcap", "shellback", "flit", "shade", "snapper", "lobber", "boss",
 	"start", "goal", "checkpoint", "rift", "door", "pswitch", "cannon",
 	"spring", "lift", "ladder", "updraft", "icicle"]
@@ -14,11 +14,13 @@ const SUIT_COL := {"heart": Color(0.88, 0.16, 0.22), "spade": Color(0.30, 0.25, 
 const RIFTS := ["A", "B", "C", "D"]
 const RIFT_COL := {"A": Color(0.2, 0.9, 1.0), "B": Color(1.0, 0.3, 0.85), "C": Color(0.6, 1.0, 0.25), "D": Color(1.0, 0.6, 0.15)}
 ## Parts that come in kinds; the Turn button steps through them.
+const BOSS_TYPES := ["stalker", "charger", "jumper", "gunner", "flyer"]
+const THEME_LIST := ["meadow", "desert", "snow", "night", "lava"]
 const LIFT_DIRS := ["east", "south", "west", "north", "up"]
-const TOGGLE_COL := {"red": Color(0.86, 0.2, 0.22), "blue": Color(0.2, 0.42, 0.9)}
+const TOGGLE_COL := {"red": Color(0.86, 0.2, 0.22), "blue": Color(0.2, 0.42, 0.9), "first": Color(0.95, 0.75, 0.15), "second": Color(0.55, 0.3, 0.8)}
 const FORMS := ["normal", "big", "winged", "bigwinged"]
 const VARIANTS := {"grub": FORMS, "bramble": FORMS, "scrapbot": FORMS, "ironcap": FORMS, "shellback": FORMS, "lobber": ["normal", "big"],
-	"flit": ["normal", "big"], "shade": ["normal", "big"], "snapper": ["normal", "big"], "lift": LIFT_DIRS, "tblock": ["red", "blue"], "box": ["coin", "grow", "ember", "frost"], "door": SUITS, "key": SUITS, "rift": RIFTS}
+	"flit": ["normal", "big"], "shade": ["normal", "big"], "snapper": ["normal", "big"], "lift": LIFT_DIRS, "tblock": ["red", "blue"], "box": ["coin", "grow", "ember", "frost", "glide", "shield"], "blink": ["first", "second"], "boss": BOSS_TYPES, "door": SUITS, "key": SUITS, "rift": RIFTS}
 ## Stage rules the builder can set.
 const TIMES := [0, 60, 120, 200, 300]
 const NEEDS := ["goal", "coins", "enemies"]
@@ -41,6 +43,7 @@ const DEFS := {
 	"powblock": {"name": "Power block", "cat": "Terrain", "solid": true, "col": Color(0.36, 0.20, 0.62)},
 	"toggle": {"name": "On/off switch", "cat": "Terrain", "solid": true, "col": Color(0.86, 0.2, 0.22), "note": "hit it to swap red and blue blocks"},
 	"tblock": {"name": "Switch block", "cat": "Terrain", "solid": true, "col": Color(0.86, 0.2, 0.22), "note": "red is solid first, blue after the switch"},
+	"blink": {"name": "Blink block", "cat": "Terrain", "solid": true, "col": Color(0.95, 0.75, 0.15), "note": "first and second sets trade places every 2 seconds"},
 	"tghost": {"name": "Switch block (off)", "cat": "", "clear": true},
 	"hidden": {"name": "Hidden block", "cat": "Terrain", "note": "shows up when hit from below"},
 	"cloud": {"name": "Cloud block", "cat": "Terrain", "note": "jump up through it, stand on top"},
@@ -55,6 +58,8 @@ const DEFS := {
 	"grow": {"name": "Growth canister", "cat": "Items"},
 	"ember": {"name": "Ember canister", "cat": "Items"},
 	"frost": {"name": "Frost canister", "cat": "Items"},
+	"glide": {"name": "Glide canister", "cat": "Items", "note": "hold Jump in the air to glide"},
+	"shield": {"name": "Shield canister", "cat": "Items", "note": "nothing can hurt you for 12 seconds"},
 	"key": {"name": "Key", "cat": "Items"},
 	"grub": {"name": "Grub", "cat": "Enemies", "enemy": true},
 	"bramble": {"name": "Bramble (spiked)", "cat": "Enemies", "enemy": true, "note": "only a twirl lands on it safely"},
@@ -65,7 +70,7 @@ const DEFS := {
 	"shade": {"name": "Shade", "cat": "Enemies", "enemy": true, "note": "only moves when your back is turned"},
 	"snapper": {"name": "Snapper", "cat": "Enemies", "enemy": true, "note": "pops out of its pot to bite"},
 	"lobber": {"name": "Lobber", "cat": "Enemies", "enemy": true, "note": "throws wrenches"},
-	"boss": {"name": "Mech boss", "cat": "Enemies", "enemy": true, "note": "three stomps on the head"},
+	"boss": {"name": "Mech boss", "cat": "Enemies", "enemy": true, "note": "three stomps on the head; Type picks the boss"},
 	"start": {"name": "Start pad", "cat": "Gizmos", "single": true},
 	"goal": {"name": "Goal beacon", "cat": "Gizmos"},
 	"rift": {"name": "Rift gate", "cat": "Gizmos"},
@@ -101,6 +106,10 @@ func label(p: String) -> String:
 func variant_label(v: String) -> String:
 	if v == "red" or v == "blue":
 		return v
+	if BOSS_TYPES.has(v):
+		return v + " mech"
+	if v == "first" or v == "second":
+		return v + " set"
 	if FORMS.has(v):
 		return {"normal": "normal", "big": "big", "winged": "winged", "bigwinged": "big and winged"}[v]
 	if LIFT_DIRS.has(v):

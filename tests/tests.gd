@@ -82,6 +82,8 @@ func run(m: Node3D) -> void:
 	await t_gizmos8()
 	print("== Flyer, shell, chaser, plant, thrower, big, winged, stacks ==")
 	await t_enemies9()
+	print("== Boss types, glide, shield, blink blocks, themes ==")
+	await t_v10()
 	print("== Sample stage ==")
 	await t_demo()
 	print("RESULT: %d passed, %d failed" % [passed, failed])
@@ -958,7 +960,7 @@ func t_gizmos8() -> void:
 	ed.cycle_time()
 	ok(stage.rules["time"] == 60, "and a time limit")
 	var saved: Dictionary = stage.to_data()
-	stage.rules = {"time": 0, "need": "goal"}
+	stage.rules = {"time": 0, "need": "goal", "theme": "meadow"}
 	stage.from_data(saved)
 	ok(stage.rules["need"] == "coins" and stage.rules["time"] == 60, "rules are saved with the stage")
 	h = await play()
@@ -976,7 +978,7 @@ func t_gizmos8() -> void:
 	await frames(30)
 	ok(h.dead, "the hero is out when the timer runs down")
 	main.stop_play()
-	stage.rules = {"time": 0, "need": "goal"}
+	stage.rules = {"time": 0, "need": "goal", "theme": "meadow"}
 
 func t_enemies9() -> void:
 	ed.part = "grub"
@@ -1116,6 +1118,124 @@ func t_enemies9() -> void:
 	await frames(50)
 	ok(absf(stack[1].global_position.y - 1.0) < 0.1 and absf(stack[2].global_position.y - 2.0) < 0.1, "knock out the bottom one and the rest drop down")
 	main.stop_play()
+
+func t_v10() -> void:
+	# charger
+	arena()
+	for y in range(1, 4):
+		for z in range(6, 9):
+			put(Vector3i(4, y, z), "stone")
+	put(Vector3i(13, 1, 7), "boss", {"c": "charger", "r": 2})
+	var h := await play()
+	var b := foe("boss")
+	drop_at(h, Vector3(6.5, 1.0, 7.5))
+	ok(main.boss_near() == b and b.title() == "Charger mech", "Type picks the boss: this one is the Charger mech")
+	var dashed := false
+	for i in 200:
+		await frames(1)
+		if b.state == "dash":
+			dashed = true
+			break
+	drop_at(h, Vector3(18.5, 1.0, 3.5))
+	var stunned := false
+	for i in 200:
+		await frames(1)
+		if b.state == "stun":
+			stunned = true
+			break
+	ok(dashed and stunned and b.global_position.x < 7.0, "the charger aims, dashes in a straight line and stuns itself on a wall (x %.1f)" % b.global_position.x)
+	main.stop_play()
+	# jumper
+	arena()
+	put(Vector3i(12, 1, 7), "boss", {"c": "jumper", "r": 2})
+	h = await play()
+	b = foe("boss")
+	h.set_power(1)
+	drop_at(h, Vector3(7.5, 1.0, 7.5))
+	var top := 0.0
+	for i in 320:
+		await frames(1)
+		top = maxf(top, b.global_position.y)
+		if h.power == 0:
+			break
+	ok(top > 2.5 and h.power == 0 and not h.dead, "the jumper leaps (to %.1f) and its landing shakes a hero on the ground" % top)
+	main.stop_play()
+	# gunner
+	arena()
+	put(Vector3i(13, 1, 7), "boss", {"c": "gunner", "r": 2})
+	h = await play()
+	b = foe("boss")
+	h.set_power(1)
+	drop_at(h, Vector3(6.5, 1.0, 7.5))
+	for i in 320:
+		await frames(1)
+		if h.power == 0:
+			break
+	ok(h.power == 0 and b.global_position.x > 12.0, "the gunner keeps its distance and its shots hurt")
+	main.stop_play()
+	# flyer
+	arena()
+	put(Vector3i(12, 1, 7), "boss", {"c": "flyer", "r": 2})
+	h = await play()
+	b = foe("boss")
+	drop_at(h, Vector3(4.5, 1.0, 4.5))
+	await frames(90)
+	ok(b.global_position.y > 3.5, "the flyer hovers out of reach (height %.1f)" % b.global_position.y)
+	var low := false
+	for i in 500:
+		await frames(1)
+		h.invuln = 1.0
+		if b.state == "swoop" and b.global_position.y < 1.4:
+			low = true
+			break
+	ok(low, "then swoops down low")
+	await stomp(h, b, 4.2)
+	await frames(3)
+	ok(is_equal_approx(b.hp, 2.0), "and can be stomped while it is down (%.1f left)" % b.hp)
+	main.stop_play()
+	# glide and shield
+	arena()
+	put(Vector3i(9, 1, 4), "grub", {"r": 1})
+	pen(Vector3i(9, 1, 4))
+	put(Vector3i(6, 1, 10), "glide")
+	put(Vector3i(8, 1, 10), "shield")
+	h = await play()
+	drop_at(h, Vector3(6.5, 1.0, 10.5))
+	await frames(6)
+	ok(h.power == 4, "the glide canister gives the glide power")
+	drop_at(h, Vector3(14.5, 9.0, 10.5))
+	await frames(40)
+	var y_fall := h.global_position.y
+	drop_at(h, Vector3(14.5, 9.0, 10.5))
+	Ctl.press("jump")
+	await frames(40)
+	ok(h.gliding and h.global_position.y > y_fall + 2.0, "holding Jump in the air glides down slowly (%.1f against %.1f)" % [h.global_position.y, y_fall])
+	Ctl.release("jump")
+	drop_at(h, Vector3(8.5, 1.0, 10.5))
+	await frames(6)
+	ok(h.shield_t > 11.0, "the shield canister starts the shield")
+	var g := foe("grub")
+	drop_at(h, g.global_position + Vector3(-0.5, 0, 0))
+	await frames(10)
+	ok(h.power == 4 and (not is_instance_valid(g) or not g.alive), "with the shield on, touching an enemy knocks it out and nothing hurts")
+	main.stop_play()
+	# blink blocks
+	arena()
+	put(Vector3i(8, 1, 7), "blink", {"c": "first"})
+	put(Vector3i(10, 1, 7), "blink", {"c": "second"})
+	h = await play()
+	ok(stage.solid_at(Vector3i(8, 1, 7)) and not stage.solid_at(Vector3i(10, 1, 7)), "the first set of blink blocks starts solid")
+	await frames(125)
+	ok(not stage.solid_at(Vector3i(8, 1, 7)) and stage.solid_at(Vector3i(10, 1, 7)), "two seconds later the second set takes over")
+	main.stop_play()
+	# themes
+	ed.cycle_theme()
+	ok(stage.rules["theme"] == "desert" and main.MeshLib.theme == "desert", "the Rules panel changes the theme")
+	var saved: Dictionary = stage.to_data()
+	stage.from_data(saved)
+	ok(stage.rules["theme"] == "desert", "the theme is saved with the stage")
+	stage.rules["theme"] = "meadow"
+	main.apply_theme()
 
 func t_demo() -> void:
 	Demo.build(stage)

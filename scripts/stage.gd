@@ -4,7 +4,7 @@ extends Node3D
 const MeshLib = preload("res://scripts/mesh_lib.gd")
 const SIZE := Vector3i(48, 16, 32)
 const VIS := ["ground", "dirt", "slope", "gslope_lo", "gslope_hi", "stone", "brick", "box", "box_used", "ice", "powblock", "cannon",
-	"toggle_red", "toggle_blue", "tblock_red", "tblock_blue", "falling", "spikes", "bouncer", "conveyor", "burner",
+	"toggle_red", "toggle_blue", "tblock_red", "tblock_blue", "tblock_first", "tblock_second", "falling", "spikes", "bouncer", "conveyor", "burner",
 	"door_heart", "door_spade", "door_diamond", "door_club"]
 const DIRS := [Vector3i(1, 0, 0), Vector3i(0, 0, 1), Vector3i(-1, 0, 0), Vector3i(0, 0, -1)]
 
@@ -15,7 +15,8 @@ signal power(cell: Vector3i)
 signal toggled
 
 const PLAY_PROPS := ["fcoin", "cannon", "cloud", "tghost", "ladder", "updraft"]     # props that stay on screen while playing
-var rules := {"time": 0, "need": "goal"}     # stage rules: time limit in seconds (0 = none) and what clears it
+var rules := {"time": 0, "need": "goal", "theme": "meadow"}     # stage rules: time limit in seconds (0 = none) and what clears it
+var blink_on := false
 var toggle_on := false     # false: red switch blocks are solid, true: blue ones are
 var _flip_frame := -100
 
@@ -316,13 +317,25 @@ func flip() -> void:
 	toggle_on = not toggle_on
 	for c in grid.keys():
 		var d: Dictionary = grid[c]
-		if d["p"] == "tblock" or d["p"] == "tghost":
+		if d["p"] == "tblock" or (d["p"] == "tghost" and d.get("c", "red") in ["red", "blue"]):
 			var solid_now: bool = (d.get("c", "red") == "blue") == toggle_on
 			var want := "tblock" if solid_now else "tghost"
 			if d["p"] != want:
 				set_cell(c, {"p": want, "r": 0, "c": d.get("c", "red")})
 	_dirty_vis = true
 	fx.emit("spark", Vector3.ZERO)
+	toggled.emit()
+
+## Blink blocks: the first and second sets trade places.
+func blink() -> void:
+	blink_on = not blink_on
+	for c in grid.keys():
+		var d: Dictionary = grid[c]
+		if d["p"] == "blink" or (d["p"] == "tghost" and d.get("c", "") in ["first", "second"]):
+			var solid_now: bool = (d.get("c", "first") == "second") == blink_on
+			var want := "blink" if solid_now else "tghost"
+			if d["p"] != want:
+				set_cell(c, {"p": want, "r": 0, "c": d.get("c", "first")})
 	toggled.emit()
 
 ## A hidden block appears when hit from below, and gives a coin.
@@ -339,6 +352,9 @@ func begin_play() -> void:
 	for c in grid.keys():
 		if grid[c]["p"] == "tblock" and grid[c].get("c", "red") == "blue":
 			grid[c] = {"p": "tghost", "r": 0, "c": "blue"}
+		elif grid[c]["p"] == "blink" and grid[c].get("c", "first") == "second":
+			grid[c] = {"p": "tghost", "r": 0, "c": "second"}
+	blink_on = false
 	_refresh_all()
 
 func end_play() -> void:
@@ -449,9 +465,11 @@ func to_data() -> Dictionary:
 
 func from_data(data: Dictionary) -> void:
 	clear_all()
-	rules = {"time": 0, "need": "goal"}
+	rules = {"time": 0, "need": "goal", "theme": "meadow"}
 	var rd = data.get("rules")
 	if typeof(rd) == TYPE_DICTIONARY:
+		if Parts.THEME_LIST.has(String(rd.get("theme", "meadow"))):
+			rules["theme"] = String(rd["theme"])
 		rules["time"] = int(rd.get("time", 0))
 		if Parts.NEEDS.has(String(rd.get("need", "goal"))):
 			rules["need"] = String(rd["need"])

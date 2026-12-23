@@ -99,6 +99,10 @@ static func build(st: Node3D) -> void:
 	for x in range(30, 36, 2):
 		st.set_cell(Vector3i(x, 1, 27), {"p": "coin", "r": 0})
 	st.set_cell(Vector3i(8, 1, 28), {"p": "checkpoint", "r": 0})
+	st.set_cell(Vector3i(3, 1, 26), {"p": "blink", "r": 0, "c": "first"})
+	st.set_cell(Vector3i(4, 1, 26), {"p": "blink", "r": 0, "c": "second"})
+	st.set_cell(Vector3i(11, 3, 29), {"p": "box", "r": 0, "c": "glide"})
+	st.set_cell(Vector3i(42, 1, 25), {"p": "boss", "r": 2, "c": "gunner"})
 	st.set_cell(Vector3i(17, 3, 29), {"p": "flit", "r": 0, "c": "normal"})
 	st.set_cell(Vector3i(11, 1, 26), {"p": "shellback", "r": 1, "c": "normal"})
 	st.set_cell(Vector3i(3, 1, 29), {"p": "shade", "r": 0, "c": "normal"})

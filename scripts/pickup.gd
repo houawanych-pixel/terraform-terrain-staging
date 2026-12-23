@@ -114,6 +114,13 @@ func _process(dt: float) -> void:
 			"frost":
 				hero.set_power(3)
 				hero.sfx("coin")
+			"glide":
+				hero.set_power(4)
+				hero.sfx("coin")
+			"shield":
+				hero.shield_t = 12.0
+				hero.sfx("coin")
+				hero.hud_changed.emit()
 			"key":
 				hero.add_key(variant)
 		queue_free()
