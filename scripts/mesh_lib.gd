@@ -99,6 +99,14 @@ static func _px(kind: String, face: int, u: float, v: float, polys: Array) -> Co
 		var burst := 0.2 + 0.12 * absf(cos(ang * 4.0))
 		if q.length() < burst:
 			c = Color(1.0, 0.86, 0.2) if q.length() > 0.09 else Color(1, 1, 1)
+	elif kind == "cannon":
+		c = Parts.DEFS["cannon"]["col"] * (0.9 + 0.2 * n)
+		c = c * lerpf(0.55, 1.0, smoothstep(0.0, 0.08, edge))
+		var rr := Vector2(u - 0.5, v - 0.5).length()
+		if absf(rr - 0.3) < 0.035:
+			c = Color(0.85, 0.3, 0.2)
+		elif rr < 0.2:
+			c = Color(0.03, 0.03, 0.04)
 	elif kind.begins_with("door_"):
 		var col: Color = Parts.SUIT_COL[kind.substr(5)]
 		c = col.darkened(0.25) * (0.92 + 0.12 * n)
@@ -334,6 +342,51 @@ static func coin_node() -> Node3D:
 static func prop(part: String, variant := "") -> Node3D:
 	var n := Node3D.new()
 	match part:
+		"grow", "ember", "frost":
+			# a sealed canister with a symbol on it: arrow = grow, flame = ember, snowflake = frost
+			var cc: Color = {"grow": Color(0.25, 0.85, 0.4), "ember": Color(1.0, 0.45, 0.1), "frost": Color(0.35, 0.8, 1.0)}[part]
+			n.add_child(_mi(lathe([Vector2(0, -0.38), Vector2(0.2, -0.38), Vector2(0.27, -0.3), Vector2(0.27, 0.3), Vector2(0.2, 0.38), Vector2(0, 0.38)], 12), _mat(cc, 0.25, 0.35, 0.3)))
+			for yy in [-0.36, 0.36]:
+				n.add_child(_mi(lathe([Vector2(0.21, -0.05), Vector2(0.29, -0.05), Vector2(0.29, 0.05), Vector2(0.21, 0.05), Vector2(0.21, -0.05)], 12), _mat(Color(0.82, 0.84, 0.9), 0.3, 0.0, 0.7), Vector3(0, yy, 0)))
+			var icon := []
+			if part == "grow":
+				icon = [PackedVector2Array([Vector2(0, 0.42), Vector2(0.3, 0.08), Vector2(0.12, 0.08), Vector2(0.12, -0.4), Vector2(-0.12, -0.4), Vector2(-0.12, 0.08), Vector2(-0.3, 0.08)])]
+			elif part == "ember":
+				icon = [PackedVector2Array([Vector2(0, 0.44), Vector2(0.16, 0.18), Vector2(0.27, -0.08), Vector2(0.2, -0.32), Vector2(0, -0.44), Vector2(-0.2, -0.32), Vector2(-0.27, -0.08), Vector2(-0.11, 0.08), Vector2(-0.07, 0.28)])]
+			else:
+				for k in 3:
+					var a := PI * k / 3.0
+					var ax := Vector2(cos(a), sin(a))
+					var px := Vector2(-ax.y, ax.x) * 0.05
+					icon.append(PackedVector2Array([ax * 0.44 + px, ax * 0.44 - px, -ax * 0.44 - px, -ax * 0.44 + px]))
+			for zz in [0.26, -0.26]:
+				n.add_child(_mi(plate(icon, 0.04), _mat(Color(1, 1, 1), 0.3, 1.0), Vector3(0, 0, zz), Vector3.ZERO, Vector3.ONE * 0.5))
+		"scrapbot":
+			var metal := _mat(Color(0.62, 0.6, 0.55), 0.45, 0.0, 0.6)
+			n.add_child(_mi(lathe([Vector2(0, -0.5), Vector2(0.3, -0.5), Vector2(0.34, -0.4), Vector2(0.26, -0.32), Vector2(0, -0.32)], 8, false), metal))
+			n.add_child(_mi(lathe([Vector2(0, -0.3), Vector2(0.24, -0.3), Vector2(0.3, -0.16), Vector2(0.22, -0.04), Vector2(0, -0.04)], 8, false), _mat(Color(0.5, 0.42, 0.3), 0.6, 0.0, 0.4)))
+			n.add_child(_mi(lathe([Vector2(0, -0.02), Vector2(0.2, -0.02), Vector2(0.24, 0.1), Vector2(0.14, 0.22), Vector2(0, 0.24)], 8, false), metal))
+			n.add_child(_mi(lathe([Vector2(0.02, 0.0), Vector2(0.02, 0.16), Vector2(0, 0.18)], 5), metal, Vector3(0, 0.22, 0)))
+			for sx in [-1.0, 1.0]:
+				n.add_child(_mi(_ball(1.0), _mat(Color(1.0, 0.9, 0.3), 0.3, 1.5), Vector3(0.2, 0.1, 0.09 * sx), Vector3.ZERO, Vector3.ONE * 0.05))
+		"ironcap":
+			n.add_child(_mi(lathe([Vector2(0, -0.5), Vector2(0.3, -0.5), Vector2(0.34, -0.4), Vector2(0.3, -0.28), Vector2(0, -0.28)], 12), _mat(Color(0.95, 0.75, 0.45), 0.6)))
+			n.add_child(_mi(lathe([Vector2(0.42, -0.3), Vector2(0.44, -0.24), Vector2(0.4, -0.02), Vector2(0.28, 0.12), Vector2(0.12, 0.2), Vector2(0, 0.22)], 14), _mat(Color(0.08, 0.08, 0.1), 0.2, 0.0, 0.8)))
+			n.add_child(_mi(lathe([Vector2(0.43, -0.32), Vector2(0.47, -0.29), Vector2(0.43, -0.26), Vector2(0.43, -0.32)], 14), _mat(Color(0.9, 0.3, 0.2), 0.3, 0.4)))
+			for sx in [-1.0, 1.0]:
+				n.add_child(_mi(_ball(1.0), _mat(Color.WHITE, 0.3, 0.6), Vector3(0.33, -0.38, 0.11 * sx), Vector3.ZERO, Vector3.ONE * 0.05))
+		"boss":
+			var scn := load("res://assets/boss/mecha.glb") as PackedScene if ResourceLoader.exists("res://assets/boss/mecha.glb") else null
+			if scn != null:
+				var m := scn.instantiate() as Node3D
+				m.position.y = -0.5
+				n.add_child(m)
+			else:
+				var steel := _mat(Color(0.2, 0.2, 0.24), 0.35, 0.0, 0.7)
+				n.add_child(_mi(lathe([Vector2(0, -0.5), Vector2(0.5, -0.5), Vector2(0.4, 0.6), Vector2(0.7, 1.0), Vector2(0.6, 1.9), Vector2(0.25, 2.1), Vector2(0.3, 2.5), Vector2(0, 2.6)], 8, false), steel))
+				n.add_child(_mi(_ball(1.0), _mat(Color(1.0, 0.8, 0.2), 0.3, 1.5), Vector3(0, 2.3, 0.3), Vector3.ZERO, Vector3.ONE * 0.1))
+		"cannon":
+			n.add_child(_mi(lathe([Vector2(0.2, 0.0), Vector2(0.26, 0.0), Vector2(0.26, 0.22), Vector2(0.3, 0.22), Vector2(0.3, 0.3), Vector2(0.2, 0.3), Vector2(0.2, 0.0)], 12), _mat(Color(0.12, 0.13, 0.16), 0.3, 0.0, 0.7), Vector3(0.5, 0, 0), Vector3(0, 0, -PI / 2)))
 		"key":
 			var suit := variant if variant != "" else "heart"
 			var col: Color = Parts.SUIT_COL[suit]
@@ -372,14 +425,6 @@ static func prop(part: String, variant := "") -> Node3D:
 			var c := coin_node()
 			c.scale = Vector3.ONE * 0.8
 			n.add_child(c)
-		"grow":
-			var m := lathe([Vector2(0, -0.4), Vector2(0.2, -0.12), Vector2(0.27, 0.08), Vector2(0.12, 0.3), Vector2(0, 0.42)], 6, false)
-			n.add_child(_mi(m, _mat(Color(0.35, 0.95, 0.55), 0.15, 0.5)))
-			n.add_child(_mi(lathe([Vector2(0.3, -0.03), Vector2(0.36, 0.0), Vector2(0.3, 0.03), Vector2(0.3, -0.03)], 16), _mat(Color(1, 1, 1), 0.3, 0.4), Vector3(0, 0, 0), Vector3(0.4, 0, 0.2)))
-		"ember":
-			var m := lathe([Vector2(0, -0.32), Vector2(0.2, -0.27), Vector2(0.3, -0.06), Vector2(0.24, 0.14), Vector2(0.1, 0.33), Vector2(0, 0.46)], 10)
-			n.add_child(_mi(m, _mat(Color(1.0, 0.42, 0.1), 0.4, 1.2)))
-			n.add_child(_mi(m, _mat(Color(1.0, 0.9, 0.3), 0.4, 1.6), Vector3(0, -0.06, 0), Vector3.ZERO, Vector3.ONE * 0.55))
 		"grub":
 			var body := lathe([Vector2(0, -0.5), Vector2(0.36, -0.5), Vector2(0.42, -0.36), Vector2(0.38, -0.12), Vector2(0.22, 0.02), Vector2(0, 0.06)], 14)
 			n.add_child(_mi(body, _mat(Color(0.55, 0.36, 0.78), 0.5)))
@@ -417,7 +462,7 @@ static func prop(part: String, variant := "") -> Node3D:
 ## Visual for any part, for icons, ghosts and editor display.
 static func display(part: String, variant := "") -> Node3D:
 	if Parts.solid(part):
-		var n := prop("fcoin") if part == "fcoin" else Node3D.new()
+		var n := prop(part) if part in ["fcoin", "cannon"] else Node3D.new()
 		var data := {"c": variant} if variant != "" else {}
 		var mi := MeshInstance3D.new()
 		mi.mesh = block_mesh(vis_kind(part, data), Parts.DEFS[part].get("wedge", false))

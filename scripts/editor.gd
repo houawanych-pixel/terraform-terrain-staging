@@ -391,6 +391,8 @@ func _status_update() -> void:
 			s = "Build: " + Parts.label(part)
 			if variant.has(part):
 				s += " (" + Parts.variant_label(variant[part]) + ", Turn changes it)"
+			if Parts.DEFS[part].has("note"):
+				s += " (" + Parts.DEFS[part]["note"] + ")"
 			s += "  -  tap or drag to place"
 		"extrude":
 			s = "Extrude  -  tap a face to pull that whole flat area out one block"

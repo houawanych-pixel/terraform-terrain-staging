@@ -11,11 +11,13 @@ const TWIRL_JUMP := 14.5
 signal died
 signal reached_goal
 signal hud_changed
-signal fired(pos: Vector3, dir: Vector3)
+signal fired(pos: Vector3, dir: Vector3, shot: String, straight: bool)
 
 var stage: Node3D
 var cam_yaw := 0.0
-var power := 0            # 0 small, 1 grown, 2 ember
+var power := 0            # 0 small, 1 grown, 2 ember, 3 frost
+var charge := 0.0         # how long Fire has been held; past CHARGE_TIME the shot flies straight
+const CHARGE_TIME := 0.45
 var coins := 0
 var keys := {}
 var rift_cd := 0.0
@@ -198,10 +200,19 @@ func _physics_process(dt: float) -> void:
 		pounding = true
 		pound_stall = 0.16
 		twirling = 0.0
-	if Ctl.take("fire") and power == 2 and fire_cd <= 0.0:
-		fire_cd = 0.35
-		var f := Vector3(cos(facing), 0, -sin(facing))
-		fired.emit(global_position + Vector3(0, height() * 0.6, 0) + f * 0.5, f)
+	Ctl.take("fire")
+	if Ctl.held["fire"] and power >= 2:
+		var was := charge >= CHARGE_TIME
+		charge += dt
+		if charge >= CHARGE_TIME and not was:
+			hud_changed.emit()
+	if Ctl.take_release("fire"):
+		if power >= 2 and fire_cd <= 0.0:
+			fire_cd = 0.35
+			var f := Vector3(cos(facing), 0, -sin(facing))
+			fired.emit(global_position + Vector3(0, height() * 0.6, 0) + f * 0.5, f, "ember" if power == 2 else "frost", charge >= CHARGE_TIME)
+		charge = 0.0
+		hud_changed.emit()
 
 	var g := GRAV
 	if twirling > 0.0 and float_t > 0.0 and vy < 0.0:
@@ -306,7 +317,7 @@ func hurt(from: Vector3) -> void:
 	if power == 0:
 		die()
 		return
-	set_power(power - 1)
+	set_power(1 if power >= 2 else 0)
 	invuln = 1.6
 	var away := global_position - from
 	away.y = 0

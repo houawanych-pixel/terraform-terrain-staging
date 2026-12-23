@@ -74,6 +74,8 @@ func run(m: Node3D) -> void:
 	await t_items()
 	print("== Rift gates, keys, switches ==")
 	await t_gizmos()
+	print("== Shots, enemy rules, cannon, boss ==")
+	await t_batch5()
 	print("== Sample stage ==")
 	await t_demo()
 	print("RESULT: %d passed, %d failed" % [passed, failed])
@@ -557,6 +559,163 @@ func t_gizmos() -> void:
 	await tap("jump", 20)
 	await frames(50)
 	ok(stage.part_at(Vector3i(6, 4, 7)) == "" and main.enemies.get_child_count() == 0, "hitting the power block knocks out every enemy on the ground")
+	main.stop_play()
+
+func pen(c: Vector3i) -> void:      # keeps a walker in one square so tests can aim at it
+	for d in [Vector3i(0, 0, 1), Vector3i(0, 0, -1)]:
+		put(c + d, "stone")
+
+func foe(k: String) -> Node3D:
+	for e in main.enemies.get_children():
+		if e.kind == k:
+			return e
+	return null
+
+func shot() -> Node3D:
+	for a in main.actors.get_children():
+		if a.get("bounces") != null:
+			return a
+	return null
+
+func stomp(h: CharacterBody3D, e: Node3D, up := 2.5) -> void:
+	drop_at(h, e.global_position + Vector3(0, up, 0))
+	for i in 60:
+		await frames(1)
+		if h.velocity.y > 6.0 or h.dead or not is_instance_valid(e):
+			break
+		h.global_position.x = e.global_position.x
+		h.global_position.z = e.global_position.z
+
+func t_batch5() -> void:
+	arena()
+	put(Vector3i(9, 1, 7), "grub", {"r": 1})
+	pen(Vector3i(9, 1, 7))
+	put(Vector3i(6, 4, 4), "box", {"c": "frost"})
+	var h := await play()
+	drop_at(h, Vector3(6.5, 1.0, 4.5))
+	await frames(5)
+	await tap("jump", 20)
+	await frames(50)
+	var got := false
+	for a in main.actors.get_children():
+		if a.get("kind") == "frost":
+			got = true
+			drop_at(h, a.global_position + Vector3(0, 0.3, 0))
+	await frames(10)
+	ok(got and h.power == 3, "a spark box can hold a frost canister, and it gives the frost power")
+	drop_at(h, Vector3(5.5, 1.0, 7.5))
+	h.facing = 0.0
+	await frames(6)
+	await tap("fire", 2)
+	await frames(3)
+	var s1 := shot()
+	ok(s1 != null and not s1.straight and s1.kind == "frost", "a quick tap fires a bouncing frost shot")
+	await frames(45)
+	var g := foe("grub")
+	ok(g != null and g.alive and g.frozen_t > 0.0, "the frost shot freezes the enemy in place")
+	drop_at(h, g.global_position + Vector3(0.6, 0.0, 0))
+	await frames(8)
+	ok(not h.dead and h.power == 3, "a frozen enemy is safe to touch")
+	await stomp(h, g)
+	await frames(6)
+	ok(not is_instance_valid(g) or not g.alive, "stomping a frozen enemy shatters it")
+	h.invuln = 0.0
+	h.hurt(h.global_position + Vector3(1, 0, 0))
+	ok(h.power == 1, "getting hit with a shot power drops the hero to grown, not small")
+	await frames(120)
+	h.set_power(2)
+	drop_at(h, Vector3(3.5, 1.0, 10.5))
+	h.facing = 0.0
+	await frames(6)
+	Ctl.press("fire")
+	await frames(36)
+	ok(h.charge >= h.CHARGE_TIME, "holding Fire charges the shot")
+	Ctl.release("fire")
+	await frames(3)
+	var s2 := shot()
+	var y0 := s2.global_position.y if s2 != null else -1.0
+	await frames(12)
+	ok(s2 != null and s2.straight and is_instance_valid(s2) and absf(s2.global_position.y - y0) < 0.01 and s2.global_position.x > 6.0, "a charged shot flies straight and level")
+	main.stop_play()
+	# scrap bot rebuilds, iron cap is fireproof
+	arena()
+	put(Vector3i(9, 1, 7), "scrapbot", {"r": 1})
+	pen(Vector3i(9, 1, 7))
+	put(Vector3i(9, 1, 4), "ironcap", {"r": 1})
+	pen(Vector3i(9, 1, 4))
+	h = await play()
+	var sb := foe("scrapbot")
+	var ic := foe("ironcap")
+	await stomp(h, sb)
+	await frames(4)
+	ok(sb.alive and sb.down_t > 0.0 and not h.dead, "stomping a scrap bot only knocks it into a heap")
+	drop_at(h, Vector3(4.5, 1.0, 10.5))
+	await frames(270)
+	ok(sb.alive and sb.down_t <= 0.0, "the scrap bot rebuilds itself after a few seconds")
+	h.set_power(2)
+	drop_at(h, Vector3(5.5, 1.0, 7.5))
+	h.facing = 0.0
+	await frames(6)
+	await tap("fire", 2)
+	await frames(45)
+	ok(sb.alive and sb.down_t > 0.0, "an ember shot also only knocks it down")
+	drop_at(h, sb.global_position + Vector3(0, 4.0, 0))
+	await frames(3)
+	await tap("pound", 2)
+	await frames(40)
+	ok(not is_instance_valid(sb) or not sb.alive, "a ground pound finishes a scrap bot for good")
+	drop_at(h, Vector3(5.5, 1.0, 4.5))
+	h.facing = 0.0
+	await frames(10)
+	await tap("fire", 2)
+	await frames(45)
+	ok(ic.alive and ic.frozen_t <= 0.0, "the iron cap is fireproof")
+	await stomp(h, ic)
+	await frames(6)
+	ok(not is_instance_valid(ic) or not ic.alive, "but a stomp defeats it")
+	main.stop_play()
+	# cannon
+	arena()
+	put(Vector3i(6, 1, 7), "cannon", {"r": 0})
+	put(Vector3i(3, 1, 7), "start")
+	h = await play()
+	drop_at(h, Vector3(12.5, 1.0, 7.5))
+	h.set_power(1)
+	var hit := false
+	for i in 420:
+		await frames(1)
+		if h.power == 0:
+			hit = true
+			break
+	ok(hit and not h.dead, "a cannon fires along its aim and its ball hurts")
+	h.invuln = 0.0
+	drop_at(h, Vector3(12.5, 1.0, 3.5))
+	await frames(260)
+	ok(h.power == 0 and not h.dead, "standing out of the line of fire is safe")
+	main.stop_play()
+	# mech boss
+	arena()
+	put(Vector3i(10, 1, 7), "boss", {"r": 2})
+	h = await play()
+	var b := foe("boss")
+	var bx := b.global_position.x
+	await frames(90)
+	ok(b.global_position.x < bx - 1.0, "the mech boss walks toward the hero")
+	ok(main.boss_near() == b, "its health bar shows when it is close")
+	h.set_power(2)
+	h.facing = 0.0
+	await tap("fire", 2)
+	await frames(50)
+	ok(is_equal_approx(b.hp, 2.5), "an ember shot takes half a point off the boss (%.1f left)" % b.hp)
+	await frames(30)
+	for i in 3:
+		if is_instance_valid(b) and b.alive:
+			h.invuln = 0.0
+			await stomp(h, b, 4.6)
+			drop_at(h, Vector3(3.5, 1.0, 3.5))
+			await frames(75)
+	ok(not is_instance_valid(b) or not b.alive, "three stomps on the head defeat the boss")
+	ok(not h.dead, "and the hero survives the fight")
 	main.stop_play()
 
 func t_demo() -> void:

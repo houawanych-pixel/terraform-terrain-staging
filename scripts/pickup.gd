@@ -81,6 +81,9 @@ func _process(dt: float) -> void:
 			"ember":
 				hero.set_power(2)
 				hero.sfx("coin")
+			"frost":
+				hero.set_power(3)
+				hero.sfx("coin")
 			"key":
 				hero.add_key(variant)
 		queue_free()

@@ -2,9 +2,9 @@ extends Node
 ## Every part you can place in a stage. One place to add new ones.
 
 const ORDER := ["ground", "slope", "stone", "brick", "box", "ice", "powblock",
-	"coin", "fcoin", "grow", "ember", "key",
-	"grub", "bramble",
-	"start", "goal", "rift", "door", "pswitch"]
+	"coin", "fcoin", "grow", "ember", "frost", "key",
+	"grub", "bramble", "scrapbot", "ironcap", "boss",
+	"start", "goal", "rift", "door", "pswitch", "cannon"]
 const CATS := ["Terrain", "Items", "Enemies", "Gizmos"]
 const SUITS := ["heart", "spade", "diamond", "club"]
 const SUIT_COL := {"heart": Color(0.88, 0.16, 0.22), "spade": Color(0.30, 0.25, 0.70),
@@ -12,7 +12,7 @@ const SUIT_COL := {"heart": Color(0.88, 0.16, 0.22), "spade": Color(0.30, 0.25, 
 const RIFTS := ["A", "B", "C", "D"]
 const RIFT_COL := {"A": Color(0.2, 0.9, 1.0), "B": Color(1.0, 0.3, 0.85), "C": Color(0.6, 1.0, 0.25), "D": Color(1.0, 0.6, 0.15)}
 ## Parts that come in kinds; the Turn button steps through them.
-const VARIANTS := {"box": ["coin", "grow", "ember"], "door": SUITS, "key": SUITS, "rift": RIFTS}
+const VARIANTS := {"box": ["coin", "grow", "ember", "frost"], "door": SUITS, "key": SUITS, "rift": RIFTS}
 const LIMIT_TOTAL := 3000
 const LIMIT_ENEMIES := 60
 
@@ -30,16 +30,21 @@ const DEFS := {
 	"coin": {"name": "Coin", "cat": "Items"},
 	"fcoin": {"name": "Frozen coin", "cat": "Items", "solid": true, "col": Color(0.45, 0.74, 0.98),
 		"icy": true, "melts": true, "clear": true},
-	"grow": {"name": "Growth crystal", "cat": "Items"},
-	"ember": {"name": "Ember core", "cat": "Items"},
+	"grow": {"name": "Growth canister", "cat": "Items"},
+	"ember": {"name": "Ember canister", "cat": "Items"},
+	"frost": {"name": "Frost canister", "cat": "Items"},
 	"key": {"name": "Key", "cat": "Items"},
 	"grub": {"name": "Grub", "cat": "Enemies", "enemy": true},
-	"bramble": {"name": "Bramble (spiked)", "cat": "Enemies", "enemy": true},
+	"bramble": {"name": "Bramble (spiked)", "cat": "Enemies", "enemy": true, "note": "only a twirl lands on it safely"},
+	"scrapbot": {"name": "Scrap bot", "cat": "Enemies", "enemy": true, "note": "rebuilds itself after a stomp or a shot"},
+	"ironcap": {"name": "Iron cap", "cat": "Enemies", "enemy": true, "note": "fireproof"},
+	"boss": {"name": "Mech boss", "cat": "Enemies", "enemy": true, "note": "three stomps on the head"},
 	"start": {"name": "Start pad", "cat": "Gizmos", "single": true},
 	"goal": {"name": "Goal beacon", "cat": "Gizmos"},
 	"rift": {"name": "Rift gate", "cat": "Gizmos"},
 	"door": {"name": "Key door", "cat": "Gizmos", "solid": true, "col": Color(0.3, 0.3, 0.3)},
 	"pswitch": {"name": "Power switch", "cat": "Gizmos"},
+	"cannon": {"name": "Cannon", "cat": "Gizmos", "solid": true, "col": Color(0.2, 0.22, 0.27), "note": "Turn aims it"},
 }
 
 func solid(p: String) -> bool:

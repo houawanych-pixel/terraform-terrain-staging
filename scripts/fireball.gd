@@ -1,32 +1,42 @@
 extends Node3D
-## Ember shot: bounces along the ground, melts ice and frozen coins, burns enemies.
+## Hero shots. Ember melts ice and burns; frost freezes. A tap bounces along the ground, a charged shot flies straight.
 
 const MeshLib = preload("res://scripts/mesh_lib.gd")
 var stage: Node3D
 var vel := Vector3.ZERO
 var enemies: Node3D
+var kind := "ember"
+var straight := false
 var life := 2.5
 var bounces := 4
 
 func _ready() -> void:
-	var m := MeshLib._mi(MeshLib._ball(1.0), MeshLib._mat(Color(1.0, 0.55, 0.1), 0.4, 2.0))
-	m.scale = Vector3.ONE * 0.16
+	var col := Color(1.0, 0.55, 0.1) if kind == "ember" else Color(0.45, 0.9, 1.0)
+	var m := MeshLib._mi(MeshLib._ball(1.0), MeshLib._mat(col, 0.4, 2.0))
+	m.scale = Vector3.ONE * (0.24 if straight else 0.16)
 	add_child(m)
+	if straight:
+		life = 1.6
+
+func _pop() -> void:
+	stage.fx.emit("spark" if kind == "ember" else "melt", global_position)
+	queue_free()
 
 func _physics_process(dt: float) -> void:
 	life -= dt
 	if life <= 0.0:
 		queue_free()
 		return
-	vel.y -= 26.0 * dt
+	if not straight:
+		vel.y -= 26.0 * dt
 	var np := global_position + vel * dt
 	var c: Vector3i = stage.cell_of(np)
 	if stage.solid_at(c):
-		if stage.melt(c):
+		if kind == "ember" and stage.melt(c):
 			queue_free()
 			return
 		var old: Vector3i = stage.cell_of(global_position)
-		if old.y > c.y and not stage.solid_at(Vector3i(c.x, old.y, c.z)):
+		if not straight and old.y > c.y and not stage.solid_at(Vector3i(c.x, old.y, c.z)):
 			vel.y = 7.0
 			np.y = c.y + 1.05
 			bounces -= 1
@@ -34,13 +44,11 @@ func _physics_process(dt: float) -> void:
 				queue_free()
 				return
 		else:
-			stage.fx.emit("spark", global_position)
-			queue_free()
+			_pop()
 			return
 	global_position = np
 	if enemies != null:
 		for e in enemies.get_children():
-			if e.has_method("burn") and e.alive and e.global_position.distance_to(np - Vector3(0, 0.4, 0)) < 0.7:
-				e.burn()
+			if e.has_method("hit_by") and e.shot_hits(np) and e.hit_by(kind):
 				queue_free()
 				return

@@ -71,4 +71,10 @@ static func build(st: Node3D) -> void:
 	st.set_cell(Vector3i(15, 1, 21), {"p": "pswitch", "r": 0})
 	_fill(st, Vector3i(17, 1, 20), Vector3i(19, 2, 20), "brick")
 	st.set_cell(Vector3i(23, 4, 17), {"p": "powblock", "r": 0})
+	# enemies with their own rules, a frost box, a cannon and the mech boss
+	st.set_cell(Vector3i(20, 1, 5), {"p": "scrapbot", "r": 0})
+	st.set_cell(Vector3i(36, 1, 21), {"p": "ironcap", "r": 0})
+	st.set_cell(Vector3i(28, 4, 15), {"p": "box", "r": 0, "c": "frost"})
+	st.set_cell(Vector3i(3, 1, 5), {"p": "cannon", "r": 0})
+	st.set_cell(Vector3i(41, 1, 7), {"p": "boss", "r": 2})
 	st.flush()

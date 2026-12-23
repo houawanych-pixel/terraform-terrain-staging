@@ -4,6 +4,7 @@ extends Node
 const ACTIONS := ["jump", "twirl", "pound", "fire"]
 var held := {}
 var latched := {}
+var released := {}
 var touch_move := Vector2.ZERO
 var touch_active := false
 var cam_delta := Vector2.ZERO   # touch/mouse drag, consumed each frame
@@ -35,6 +36,7 @@ func _ready() -> void:
 	for a in ACTIONS:
 		held[a] = false
 		latched[a] = false
+		released[a] = false
 
 func _act(action: String, keys: Array, buttons: Array = [], axis: int = -1, axis_val: float = 0.0) -> void:
 	if not InputMap.has_action(action):
@@ -65,7 +67,14 @@ func press(a: String) -> void:
 	latched[a] = true
 
 func release(a: String) -> void:
+	if held[a]:
+		released[a] = true
 	held[a] = false
+
+func take_release(a: String) -> bool:
+	var v: bool = released[a]
+	released[a] = false
+	return v
 
 func take(a: String) -> bool:
 	var v: bool = latched[a]
@@ -76,6 +85,7 @@ func clear() -> void:
 	for a in ACTIONS:
 		held[a] = false
 		latched[a] = false
+		released[a] = false
 	touch_move = Vector2.ZERO
 	touch_active = false
 	test_move = Vector2.ZERO

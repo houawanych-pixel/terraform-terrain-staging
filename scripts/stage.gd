@@ -3,7 +3,7 @@ extends Node3D
 
 const MeshLib = preload("res://scripts/mesh_lib.gd")
 const SIZE := Vector3i(48, 16, 32)
-const VIS := ["ground", "dirt", "slope", "stone", "brick", "box", "box_used", "ice", "powblock",
+const VIS := ["ground", "dirt", "slope", "stone", "brick", "box", "box_used", "ice", "powblock", "cannon",
 	"door_heart", "door_spade", "door_diamond", "door_club"]
 const DIRS := [Vector3i(1, 0, 0), Vector3i(0, 0, 1), Vector3i(-1, 0, 0), Vector3i(0, 0, -1)]
 
@@ -94,9 +94,9 @@ func _update_prop(c: Vector3i) -> void:
 	if d == null:
 		return
 	var p: String = d["p"]
-	if Parts.solid(p) and p != "fcoin":
+	if Parts.solid(p) and not p in ["fcoin", "cannon"]:
 		return
-	if playing and p != "fcoin":
+	if playing and not p in ["fcoin", "cannon"]:
 		return
 	var n := MeshLib.prop(p, String(d.get("c", "")))
 	n.position = center(c)

@@ -20,6 +20,8 @@ var headless := false
 var switch_t := 0.0
 var _sw_bricks := []
 var _sw_coins := []
+var _cannons := []
+var _boss_shown := -1.0
 var _turn_hint: Label
 var _restart_t := -1.0
 var _win_t := -1.0
@@ -145,6 +147,9 @@ func _make_icons() -> void:
 		if p == "rift":
 			n.scale = Vector3.ONE * 0.62
 			n.position.y = -0.1
+		if p == "boss":
+			n.scale = Vector3.ONE * 0.36
+			n.position.y = -0.4
 		if p == "goal":
 			n.scale = Vector3.ONE * 0.55
 			n.position.y = -0.25
@@ -168,6 +173,7 @@ func start_play() -> void:
 	editor.set_active(false)
 	Ctl.clear()
 	stage.begin_play()
+	_cannons.clear()
 	actors = Node3D.new()
 	add_child(actors)
 	enemies = Node3D.new()
@@ -187,10 +193,12 @@ func start_play() -> void:
 	hero.fired.connect(_on_fire)
 	for c in stage.grid:
 		var p: String = stage.grid[c]["p"]
-		if p in ["coin", "grow", "ember", "goal", "key", "rift", "pswitch"]:
+		if p in ["coin", "grow", "ember", "frost", "goal", "key", "rift", "pswitch"]:
 			_spawn_pickup(p, stage.center(c), 0.0, String(stage.grid[c].get("c", "")))
-		elif p in ["grub", "bramble"]:
-			var e = preload("res://scripts/enemy.gd").new()
+		elif p == "cannon":
+			_cannons.append({"cell": c, "t": 1.0 + fmod(c.x * 0.37 + c.z * 0.61, 2.0)})
+		elif Parts.DEFS[p].get("enemy", false):
+			var e = (preload("res://scripts/boss.gd") if p == "boss" else preload("res://scripts/enemy.gd")).new()
 			e.kind = p
 			e.stage = stage
 			e.hero = hero
@@ -207,6 +215,37 @@ func start_play() -> void:
 	_sw_bricks.clear()
 	_sw_coins.clear()
 	_update_play_cam(1.0)
+
+func _fire_cannons(dt: float) -> void:
+	for cn in _cannons:
+		var c: Vector3i = cn["cell"]
+		if stage.part_at(c) != "cannon":
+			continue
+		cn["t"] -= dt
+		if cn["t"] > 0.0:
+			continue
+		cn["t"] = 3.0
+		if hero.global_position.distance_to(stage.center(c)) > 26.0:
+			continue
+		var d: Vector3i = stage.DIRS[int(stage.grid[c].get("r", 0)) % 4]
+		if stage.solid_at(c + d):
+			continue
+		var b = preload("res://scripts/ball.gd").new()
+		b.stage = stage
+		b.hero = hero
+		b.vel = Vector3(d) * 4.5
+		actors.add_child(b)
+		b.global_position = stage.center(c) + Vector3(d) * 0.8
+		_burst(b.global_position, Color(0.8, 0.8, 0.8), 5)
+
+## The nearest living boss within sight, for the health bar.
+func boss_near() -> Node3D:
+	if enemies == null:
+		return null
+	for e in enemies.get_children():
+		if e.get("kind") == "boss" and e.alive and e.global_position.distance_to(hero.global_position) < 12.0:
+			return e
+	return null
 
 func stop_play() -> void:
 	if mode != "play":
@@ -306,11 +345,13 @@ func _on_power(c: Vector3i) -> void:
 		if e.alive and e.vy == 0.0 and e.global_position.distance_to(stage.center(c)) < 14.0:
 			e.squash()
 
-func _on_fire(pos: Vector3, dir: Vector3) -> void:
+func _on_fire(pos: Vector3, dir: Vector3, shot: String, straight: bool) -> void:
 	var f = preload("res://scripts/fireball.gd").new()
 	f.stage = stage
 	f.enemies = enemies
-	f.vel = dir * 13.0 + Vector3(0, 1.5, 0)
+	f.kind = shot
+	f.straight = straight
+	f.vel = dir * 19.0 if straight else dir * 13.0 + Vector3(0, 1.5, 0)
 	actors.add_child(f)
 	f.global_position = pos
 
@@ -370,6 +411,12 @@ func _process(dt: float) -> void:
 	cam_pitch = clampf(cam_pitch + cv.y * dt * 1.4 - Ctl.cam_delta.y * 0.004, -1.2, 0.15)
 	Ctl.cam_delta = Vector2.ZERO
 	_update_play_cam(minf(1.0, dt * 8.0))
+	_fire_cannons(dt)
+	var bn := boss_near()
+	var bkey: float = -1.0 if bn == null else float(bn.hp)
+	if bkey != _boss_shown:
+		_boss_shown = bkey
+		play_ui.queue_redraw()
 	if switch_t > 0.0:
 		var before := ceili(switch_t)
 		switch_t -= dt

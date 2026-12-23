@@ -80,7 +80,7 @@ func _draw() -> void:
 	if hero != null:
 		var r := Rect2(size.x * 0.5 - 170, 12, 340, 48)
 		draw_style_box(_box(Color(0.06, 0.08, 0.13, 0.85)), r)
-		var pw: String = ["Small", "Grown", "Ember"][hero.power]
+		var pw: String = ["Small", "Grown", "Ember", "Frost"][hero.power]
 		draw_string(f, r.position + Vector2(0, 32), "Coins %d     Power: %s" % [hero.coins, pw], HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 20, Color(1, 0.92, 0.6))
 		var kx := size.x * 0.5 + 186
 		for suit in Parts.SUITS:
@@ -97,6 +97,15 @@ func _draw() -> void:
 			if have > 1:
 				draw_string(f, kr.position + Vector2(30, 44), str(have), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.WHITE)
 			kx += 54
+		var bs = main.boss_near()
+		if bs != null:
+			var br2 := Rect2(size.x * 0.5 - 150, size.y - 54, 300, 40)
+			draw_style_box(_box(Color(0.06, 0.08, 0.13, 0.9)), br2)
+			draw_string(f, br2.position + Vector2(14, 27), "Mech boss", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.WHITE)
+			for i in 3:
+				var full: bool = bs.hp > i + 0.25
+				var half: bool = bs.hp > i and not full
+				draw_rect(Rect2(br2.position + Vector2(140 + i * 50, 9), Vector2(42, 22)), Color(0.95, 0.3, 0.25) if full else (Color(0.95, 0.6, 0.25) if half else Color(0.25, 0.25, 0.3)))
 		if main.switch_t > 0.0:
 			var sr := Rect2(size.x * 0.5 - 90, 66, 180, 34)
 			draw_style_box(_box(Color(0.1, 0.2, 0.6, 0.9)), sr)
@@ -109,11 +118,16 @@ func _draw() -> void:
 	for i in BTNS.size():
 		var on: bool = Ctl.held[BTNS[i][0]]
 		var col: Color = BTNS[i][2]
-		if BTNS[i][0] == "fire" and (hero == null or hero.power < 2):
-			col = Color(0.4, 0.4, 0.45)
+		if BTNS[i][0] == "fire":
+			if hero == null or hero.power < 2:
+				col = Color(0.4, 0.4, 0.45)
+			elif hero.power == 3:
+				col = Color(0.25, 0.7, 0.95)
 		col.a = 0.9 if on else 0.6
 		draw_circle(_btn_pos(i), 48, col)
 		draw_arc(_btn_pos(i), 48, 0, TAU, 32, Color(1, 1, 1, 0.8), 2.0, true)
+		if BTNS[i][0] == "fire" and hero != null and hero.charge >= hero.CHARGE_TIME:
+			draw_arc(_btn_pos(i), 56, 0, TAU, 32, Color(1, 1, 0.5), 5.0, true)
 		draw_string(f, _btn_pos(i) + Vector2(-48, 7), BTNS[i][1], HORIZONTAL_ALIGNMENT_CENTER, 96, 18, Color.WHITE)
 	if banner != "":
 		var br := Rect2(size.x * 0.5 - 260, size.y * 0.36, 520, 90)
