@@ -1,6 +1,7 @@
 extends Control
 ## Play screen: touch stick on the left, action buttons on the right, drag to turn the camera.
 
+const MeshLib = preload("res://scripts/mesh_lib.gd")
 var main: Node3D
 var banner := ""
 var _stick_id := -1
@@ -81,6 +82,25 @@ func _draw() -> void:
 		draw_style_box(_box(Color(0.06, 0.08, 0.13, 0.85)), r)
 		var pw: String = ["Small", "Grown", "Ember"][hero.power]
 		draw_string(f, r.position + Vector2(0, 32), "Coins %d     Power: %s" % [hero.coins, pw], HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 20, Color(1, 0.92, 0.6))
+		var kx := size.x * 0.5 + 186
+		for suit in Parts.SUITS:
+			var have := int(hero.keys.get(suit, 0))
+			if have <= 0:
+				continue
+			var kr := Rect2(kx, 12, 48, 48)
+			draw_style_box(_box(Color(0.06, 0.08, 0.13, 0.85)), kr)
+			for poly: PackedVector2Array in MeshLib.suit_polys(suit):
+				var pts := PackedVector2Array()
+				for q in poly:
+					pts.append(kr.get_center() + Vector2(q.x, -q.y) * 34.0)
+				draw_colored_polygon(pts, Parts.SUIT_COL[suit].lightened(0.15))
+			if have > 1:
+				draw_string(f, kr.position + Vector2(30, 44), str(have), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.WHITE)
+			kx += 54
+		if main.switch_t > 0.0:
+			var sr := Rect2(size.x * 0.5 - 90, 66, 180, 34)
+			draw_style_box(_box(Color(0.1, 0.2, 0.6, 0.9)), sr)
+			draw_string(f, sr.position + Vector2(0, 24), "Switch  %d" % ceili(main.switch_t), HORIZONTAL_ALIGNMENT_CENTER, sr.size.x, 18, Color.WHITE)
 	var base := _stick_origin if _stick_id != -1 else Vector2(150, size.y - 150)
 	draw_circle(base, 72, Color(1, 1, 1, 0.13))
 	draw_arc(base, 72, 0, TAU, 40, Color(1, 1, 1, 0.5), 2.0, true)

@@ -3,19 +3,21 @@ extends Node3D
 
 const MeshLib = preload("res://scripts/mesh_lib.gd")
 const SIZE := Vector3i(48, 16, 32)
-const VIS := ["ground", "slope", "stone", "brick", "box", "ice"]
+const VIS := ["ground", "dirt", "slope", "stone", "brick", "box", "box_used", "ice", "powblock",
+	"door_heart", "door_spade", "door_diamond", "door_club"]
 const DIRS := [Vector3i(1, 0, 0), Vector3i(0, 0, 1), Vector3i(-1, 0, 0), Vector3i(0, 0, -1)]
 
 signal fx(kind: String, pos: Vector3)
 signal box_item(kind: String, cell: Vector3i)
 signal coin_freed(cell: Vector3i)
+signal power(cell: Vector3i)
 
 var cells := {}        # the design: Vector3i -> {"p": part, "r": turn, "c": box item}
 var grid := {}         # what is live right now (the design, or a play copy)
 var playing := false
 var _mm := {}
 var _rows := {}
-var _dirty_parts := {}
+var _dirty_vis := false
 var _dirty_rows := {}
 var _props := {}
 var _props_root: Node3D
@@ -33,10 +35,8 @@ func _ready() -> void:
 		var mmi := MultiMeshInstance3D.new()
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.use_custom_data = true
-		mm.mesh = MeshLib.wedge() if p == "slope" else MeshLib.rounded_box()
+		mm.mesh = MeshLib.block_mesh("ground" if p == "slope" else p, p == "slope")
 		mmi.multimesh = mm
-		mmi.material_override = MeshLib.block_material(p)
 		mmi.custom_aabb = AABB(Vector3.ZERO, Vector3(SIZE))
 		add_child(mmi)
 		_mm[p] = mmi
@@ -64,18 +64,23 @@ func solid_at(c: Vector3i) -> bool:
 	return Parts.solid(part_at(c))
 
 func set_cell(c: Vector3i, data) -> void:
-	var old = grid.get(c)
-	if old != null:
-		_dirty_parts[Parts.vis(old["p"])] = true
 	if data == null:
 		grid.erase(c)
 	else:
 		grid[c] = data
-		_dirty_parts[Parts.vis(data["p"])] = true
-	_dirty_parts["ground"] = true
-	_dirty_parts["slope"] = true
+	_dirty_vis = true
 	_dirty_rows[Vector2i(c.y, c.z)] = true
 	_update_prop(c)
+
+func count_parts() -> int:
+	return cells.size()
+
+func count_enemies() -> int:
+	var n := 0
+	for c in cells:
+		if Parts.DEFS[cells[c]["p"]].get("enemy", false):
+			n += 1
+	return n
 
 func clear_all() -> void:
 	for c in grid.keys():
@@ -93,37 +98,52 @@ func _update_prop(c: Vector3i) -> void:
 		return
 	if playing and p != "fcoin":
 		return
-	var n := MeshLib.prop(p)
+	var n := MeshLib.prop(p, String(d.get("c", "")))
 	n.position = center(c)
 	n.rotation.y = -d.get("r", 0) * PI / 2
 	_props_root.add_child(n)
 	_props[c] = n
 
 func flush() -> void:
-	if not _dirty_parts.is_empty():
-		for p in _dirty_parts:
-			if _mm.has(p):
-				_rebuild_mm(p)
-		_dirty_parts.clear()
+	if _dirty_vis:
+		_dirty_vis = false
+		_rebuild_visuals()
 	if not _dirty_rows.is_empty():
 		for k in _dirty_rows:
 			_rebuild_row(k)
 		_dirty_rows.clear()
 
-func _rebuild_mm(p: String) -> void:
-	var list := []
+const _NEIGH := [Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 1, 0), Vector3i(0, -1, 0), Vector3i(0, 0, 1), Vector3i(0, 0, -1)]
+var drawn_blocks := 0
+
+## One pass over the stage: sorts blocks by the image they wear and skips blocks buried on all six sides.
+func _rebuild_visuals() -> void:
+	var lists := {}
+	for v in VIS:
+		lists[v] = []
 	for c in grid:
-		if Parts.vis(grid[c]["p"]) == p:
-			list.append(c)
-	var mm: MultiMesh = _mm[p].multimesh
-	mm.instance_count = list.size()
-	for i in list.size():
-		var c: Vector3i = list[i]
 		var d: Dictionary = grid[c]
-		var t := Transform3D(Basis(Vector3.UP, -d.get("r", 0) * PI / 2), center(c))
-		mm.set_instance_transform(i, t)
-		var top := 0.0 if solid_at(c + Vector3i.UP) else 1.0
-		mm.set_instance_custom_data(i, Color(top, 1.0 if d.get("used", false) else 0.0, 0, 0))
+		var p: String = d["p"]
+		if not Parts.solid(p):
+			continue
+		var buried := true
+		for nb: Vector3i in _NEIGH:
+			if not Parts.opaque_cube(part_at(c + nb)):
+				buried = false
+				break
+		if buried:
+			continue
+		var v: String = "slope" if p == "slope" else MeshLib.vis_kind(p, d, solid_at(c + Vector3i.UP))
+		lists[v].append(c)
+	drawn_blocks = 0
+	for v in VIS:
+		var list: Array = lists[v]
+		var mm: MultiMesh = _mm[v].multimesh
+		mm.instance_count = list.size()
+		drawn_blocks += list.size()
+		for i in list.size():
+			var c: Vector3i = list[i]
+			mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, -grid[c].get("r", 0) * PI / 2), center(c)))
 
 func _rebuild_row(k: Vector2i) -> void:
 	if _rows.has(k):
@@ -240,8 +260,7 @@ func _refresh_all() -> void:
 	for k in _rows.keys():
 		_rows[k].free()
 	_rows.clear()
-	for p in VIS:
-		_dirty_parts[p] = true
+	_dirty_vis = true
 	for c in grid:
 		_dirty_rows[Vector2i(c.y, c.z)] = true
 		_update_prop(c)
@@ -256,6 +275,30 @@ func hit_from_below(c: Vector3i, big: bool) -> void:
 			fx.emit("bump", center(c))
 	elif p == "box":
 		open_box(c)
+	elif p == "powblock":
+		use_power(c)
+
+func use_power(c: Vector3i) -> void:
+	set_cell(c, null)
+	fx.emit("power", center(c))
+	power.emit(c)
+
+## Opens a key door: every touching door block of the same suit goes with it.
+func open_door(c: Vector3i) -> int:
+	var suit: String = grid[c].get("c", "heart")
+	var todo := [c]
+	var n := 0
+	while not todo.is_empty():
+		var k: Vector3i = todo.pop_back()
+		var d = grid.get(k)
+		if d == null or d["p"] != "door" or d.get("c", "heart") != suit:
+			continue
+		set_cell(k, null)
+		fx.emit("door", center(k))
+		n += 1
+		for nb: Vector3i in _NEIGH:
+			todo.append(k + nb)
+	return n
 
 func open_box(c: Vector3i) -> void:
 	var d: Dictionary = grid[c]
@@ -263,7 +306,7 @@ func open_box(c: Vector3i) -> void:
 		fx.emit("bump", center(c))
 		return
 	d["used"] = true
-	_dirty_parts["box"] = true
+	_dirty_vis = true
 	box_item.emit(d.get("c", "coin"), c)
 
 func break_block(c: Vector3i) -> void:
@@ -278,6 +321,8 @@ func pound(c: Vector3i, big: bool) -> bool:
 		return true
 	if p == "box":
 		open_box(c)
+	elif p == "powblock":
+		use_power(c)
 	return false
 
 func melt(c: Vector3i) -> bool:

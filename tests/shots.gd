@@ -49,7 +49,7 @@ func run(m: Node3D) -> void:
 	var st = main.stage
 	await wait(6)
 	print("icons made: ", main.icons.size())
-	ed.focus = Vector3(15, 1, 13)
+	ed.focus = Vector3(24, 1, 17)
 	ed.yaw = 0.5
 	ed.dist = 27
 	await wait(3)
@@ -57,8 +57,8 @@ func run(m: Node3D) -> void:
 	var brick_btn: Control = ed._pal_box.get_child(3)
 	await click(brick_btn.get_global_rect().get_center())
 	print("E2E palette tap selects brick: ", ed.part == "brick")
-	var a: Vector2 = main.cam.unproject_position(Vector3(5.5, 1.0, 17.5))
-	var b: Vector2 = main.cam.unproject_position(Vector3(9.5, 1.0, 17.5))
+	var a: Vector2 = main.cam.unproject_position(Vector3(24.5, 1.0, 21.5))
+	var b: Vector2 = main.cam.unproject_position(Vector3(28.5, 1.0, 21.5))
 	touch(a, true)
 	await wait(2)
 	for i in 9:
@@ -68,16 +68,16 @@ func run(m: Node3D) -> void:
 	touch(b, false)
 	await wait(2)
 	var row_ok := true
-	for x in range(5, 10):
-		row_ok = row_ok and st.part_at(Vector3i(x, 1, 17)) == "brick"
+	for x in range(24, 29):
+		row_ok = row_ok and st.part_at(Vector3i(x, 1, 21)) == "brick"
 	print("E2E finger drag paints a row of 5 bricks: ", row_ok)
 	# tap the top of a brick -> stacks one on top
-	var t: Vector2 = main.cam.unproject_position(Vector3(7.5, 2.0, 17.5))
+	var t: Vector2 = main.cam.unproject_position(Vector3(26.5, 2.0, 21.5))
 	touch(t, true)
 	await wait(2)
 	touch(t, false)
 	await wait(2)
-	print("E2E tapping a block top stacks on it: ", st.part_at(Vector3i(7, 2, 17)) == "brick")
+	print("E2E tapping a block top stacks on it: ", st.part_at(Vector3i(26, 2, 21)) == "brick")
 	# 2. Move tool through the real button, select by touch, press the real X+ arrow and Size +
 	await click(ed._tool_btns["move"].get_global_rect().get_center())
 	print("E2E Move button: ", ed.tool == "move")
@@ -85,13 +85,13 @@ func run(m: Node3D) -> void:
 	await wait(2)
 	touch(t, false)
 	await wait(3)
-	print("E2E tap selects the block: ", ed.sel != null and ed.sel["o"] == Vector3i(7, 2, 17))
+	print("E2E tap selects the block: ", ed.sel != null and ed.sel["o"] == Vector3i(26, 2, 21))
 	ed.stretch(0, 1)
 	ed.stretch(1, 1)
 	await wait(3)
 	var up_btn: Button = ed._arrow_btns[2]
 	await click(up_btn.get_global_rect().get_center())
-	print("E2E on-screen Y+ arrow moves the piece up: ", st.part_at(Vector3i(7, 3, 17)) == "brick" and st.part_at(Vector3i(8, 4, 17)) == "brick")
+	print("E2E on-screen Y+ arrow moves the piece up: ", st.part_at(Vector3i(26, 3, 21)) == "brick" and st.part_at(Vector3i(27, 4, 21)) == "brick")
 	await wait(3)
 	await snap("2_editor_move_arrows")
 	# 3. parts panel
@@ -101,6 +101,10 @@ func run(m: Node3D) -> void:
 	await snap("3_parts_list")
 	ed._parts_panel.visible = false
 	ed._set_tool("build")
+	ed.focus = Vector3(13, 1, 15)
+	ed.dist = 21
+	await wait(3)
+	await snap("15_editor_new_parts")
 	# 4. top and side views
 	ed._cycle_view()
 	ed.focus = Vector3(24, 1, 14)
@@ -168,6 +172,26 @@ func run(m: Node3D) -> void:
 	Ctl.release("fire")
 	await pwait(14)
 	await snap("8_play_ice_pond")
+	h.global_position = Vector3(4.5, 1.05, 20.5)
+	h.velocity = Vector3.ZERO
+	h.set_power(0)
+	h.add_key("heart")
+	h.keys.erase("heart")
+	h.add_key("club")
+	h.facing = 0.0
+	main.cam_yaw = -PI / 2 + 0.55
+	main.cam_pitch = -0.3
+	main.cam_dist = 7.0
+	await pwait(30)
+	await snap("13_door_switch")
+	h.global_position = Vector3(5.2, 1.05, 9.0)
+	main.cam_yaw = -PI / 2 - 0.9
+	main.cam_dist = 6.0
+	await pwait(30)
+	await snap("14_rift_gate")
+	main.cam_dist = 9.5
+	h.keys.clear()
+	h.set_power(2)
 	h.global_position = Vector3(38.5, 7.05, 17.5)
 	h.velocity = Vector3.ZERO
 	main.cam_yaw = -PI / 2 - 0.9

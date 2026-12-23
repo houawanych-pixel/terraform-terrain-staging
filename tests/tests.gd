@@ -72,6 +72,8 @@ func run(m: Node3D) -> void:
 	await t_blocks()
 	print("== Items and enemies ==")
 	await t_items()
+	print("== Rift gates, keys, switches ==")
+	await t_gizmos()
 	print("== Sample stage ==")
 	await t_demo()
 	print("RESULT: %d passed, %d failed" % [passed, failed])
@@ -110,7 +112,54 @@ func t_editor() -> void:
 	ok(ed.turn == 1, "Turn rotates the next slope")
 	ed.part = "box"
 	ed._turn()
-	ok(ed.box_item == "grow", "Turn on a spark box changes what it gives")
+	ok(ed.variant["box"] == "grow", "Turn on a spark box changes what it gives")
+	ed.part = "door"
+	ed._turn()
+	ok(ed.variant["door"] == "spade", "Turn on a key door changes its suit")
+	ed.variant["door"] = "heart"
+	ed.variant["box"] = "coin"
+	# extrude, scale and the parts limit
+	stage.clear_all()
+	for x in range(4, 8):
+		for z in range(4, 7):
+			put(Vector3i(x, 0, z), "ground")
+	put(Vector3i(9, 0, 4), "ground")
+	ok(ed.extrude(Vector3i(5, 0, 5), Vector3i.UP) == 12, "Extrude pulls the whole flat patch up one block (12 blocks)")
+	ok(stage.part_at(Vector3i(7, 1, 6)) == "ground" and stage.part_at(Vector3i(9, 1, 4)) == "", "only the touching area is extruded")
+	ok(ed.extrude(Vector3i(7, 1, 5), Vector3i(1, 0, 0)) == 6 and stage.part_at(Vector3i(8, 1, 4)) == "ground" and stage.part_at(Vector3i(8, 0, 6)) == "ground", "Extrude also works sideways (the whole 3 x 2 wall face)")
+	ed.undo()
+	ok(stage.part_at(Vector3i(8, 1, 4)) == "", "undo takes an extrude back in one step")
+	put(Vector3i(20, 3, 20), "stone")
+	ed.select_cell(Vector3i(20, 3, 20))
+	ok(ed.scale_sel(1) and ed.sel["s"] == Vector3i(2, 2, 2) and stage.part_at(Vector3i(21, 4, 21)) == "stone", "Scale + grows the shape on all three sides")
+	ok(ed.scale_sel(-1) and ed.sel["s"] == Vector3i.ONE and stage.part_at(Vector3i(21, 4, 21)) == "", "Scale - shrinks it back")
+	ed.sel = null
+	stage.clear_all()
+	for i in Parts.LIMIT_TOTAL:
+		put(Vector3i(i % 48, 5 + (i / 1536), (i / 48) % 32), "stone")
+	ok(stage.count_parts() == Parts.LIMIT_TOTAL, "stage holds %d parts" % Parts.LIMIT_TOTAL)
+	ed.part = "stone"
+	ed._group = []
+	ok(not ed.place(Vector3i(0, 0, 0)), "placing past the part limit is refused")
+	ed._commit()
+	ed._update_count()
+	ok(ed._count_lbl.text.contains("%d / %d" % [Parts.LIMIT_TOTAL, Parts.LIMIT_TOTAL]), "the counter shows the limit is reached")
+	stage.clear_all()
+	for x in 5:
+		for y in 5:
+			for z in 5:
+				put(Vector3i(10 + x, 2 + y, 10 + z), "stone")
+	stage.flush()
+	ok(stage.drawn_blocks == 98, "blocks buried inside a solid shape are not drawn (%d drawn of 125)" % stage.drawn_blocks)
+	stage.clear_all()
+	ed.part = "grub"
+	ed._group = []
+	var placed := 0
+	for i in Parts.LIMIT_ENEMIES + 5:
+		if ed.place(Vector3i(i % 40, 1, i / 40)):
+			placed += 1
+	ed._commit()
+	ok(placed == Parts.LIMIT_ENEMIES, "enemy limit holds at %d" % Parts.LIMIT_ENEMIES)
 	# picking through the camera, in all three views
 	stage.clear_all()
 	put(Vector3i(13, 0, 13), "stone")
@@ -409,11 +458,112 @@ func t_items() -> void:
 	await frames(10)
 	main.stop_play()
 
+func t_gizmos() -> void:
+	arena()
+	put(Vector3i(6, 1, 7), "rift", {"c": "A"})
+	put(Vector3i(17, 1, 4), "rift", {"c": "A"})
+	put(Vector3i(10, 1, 7), "rift", {"c": "B"})
+	var h := await play()
+	go(Vector3.RIGHT)
+	var jumped := false
+	for i in 60:
+		await frames(1)
+		if h.global_position.x > 15.0:
+			jumped = true
+			break
+	go(Vector3.ZERO)
+	ok(jumped and absf(h.global_position.z - 4.5) < 0.6, "walking into a rift gate comes out at its partner")
+	await frames(30)
+	ok(h.global_position.x > 15.0, "and does not bounce straight back")
+	go(Vector3.RIGHT)
+	await frames(30)
+	go(Vector3.LEFT)
+	var back := false
+	for i in 90:
+		await frames(1)
+		if h.global_position.x < 9.0:
+			back = true
+			break
+	go(Vector3.ZERO)
+	ok(back and absf(h.global_position.z - 7.5) < 0.6, "the gate works both ways")
+	drop_at(h, Vector3(9.0, 1.0, 7.5))
+	go(Vector3.RIGHT)
+	await frames(40)
+	go(Vector3.ZERO)
+	ok(h.global_position.x > 10.5 and h.global_position.x < 15.0, "a gate with no partner does nothing")
+	main.stop_play()
+	# keys and doors
+	arena()
+	for z in range(2, 13):
+		for y in range(1, 4):
+			if not (z == 7 and y < 3):
+				put(Vector3i(8, y, z), "stone")
+	put(Vector3i(8, 1, 7), "door", {"c": "heart"})
+	put(Vector3i(8, 2, 7), "door", {"c": "heart"})
+	put(Vector3i(5, 1, 5), "key", {"c": "spade"})
+	put(Vector3i(5, 1, 9), "key", {"c": "heart"})
+	h = await play()
+	go(Vector3.RIGHT)
+	await frames(60)
+	ok(h.global_position.x < 8.0 and stage.part_at(Vector3i(8, 1, 7)) == "door", "a key door blocks the way without a key")
+	go(Vector3.ZERO)
+	drop_at(h, Vector3(5.5, 1.0, 5.5))
+	await frames(6)
+	ok(int(h.keys.get("spade", 0)) == 1, "picking up a key holds it")
+	drop_at(h, Vector3(6.5, 1.0, 7.5))
+	go(Vector3.RIGHT)
+	await frames(40)
+	ok(stage.part_at(Vector3i(8, 1, 7)) == "door" and int(h.keys.get("spade", 0)) == 1, "the wrong suit key does not open the door")
+	go(Vector3.ZERO)
+	drop_at(h, Vector3(5.5, 1.0, 9.5))
+	await frames(6)
+	drop_at(h, Vector3(6.5, 1.0, 7.5))
+	go(Vector3.RIGHT)
+	await frames(60)
+	go(Vector3.ZERO)
+	ok(stage.part_at(Vector3i(8, 1, 7)) == "" and stage.part_at(Vector3i(8, 2, 7)) == "", "the matching key opens the whole door")
+	ok(not h.keys.has("heart") and h.global_position.x > 9.0, "the key is used up and the hero walks through")
+	main.stop_play()
+	ok(stage.part_at(Vector3i(8, 1, 7)) == "door", "the door is back when you return to the editor")
+	# power switch
+	arena()
+	put(Vector3i(6, 1, 7), "pswitch")
+	put(Vector3i(10, 1, 7), "brick")
+	put(Vector3i(10, 2, 7), "brick")
+	put(Vector3i(13, 1, 7), "coin")
+	h = await play()
+	drop_at(h, Vector3(6.5, 2.5, 7.5))
+	await frames(30)
+	ok(main.switch_t > 0.0, "landing on the power switch presses it")
+	ok(stage.part_at(Vector3i(10, 1, 7)) == "" and stage.part_at(Vector3i(13, 1, 7)) == "brick", "bricks turn into coins and coins into bricks")
+	drop_at(h, Vector3(9.0, 1.0, 7.5))
+	go(Vector3.RIGHT)
+	await frames(25)
+	go(Vector3.ZERO)
+	ok(h.coins == 1 and h.global_position.x > 10.0, "the hero walks through the old brick wall and collects it as coins")
+	drop_at(h, Vector3(4.5, 1.0, 4.5))
+	main.switch_t = 0.2
+	await frames(20)
+	ok(stage.part_at(Vector3i(10, 2, 7)) == "brick" and stage.part_at(Vector3i(10, 1, 7)) == "" and stage.part_at(Vector3i(13, 1, 7)) != "brick", "when the switch runs out everything turns back, minus what was collected")
+	main.stop_play()
+	# power block
+	arena()
+	put(Vector3i(6, 4, 7), "powblock")
+	put(Vector3i(10, 1, 5), "grub", {"r": 1})
+	put(Vector3i(14, 1, 9), "bramble", {"r": 1})
+	h = await play()
+	drop_at(h, Vector3(6.5, 1.0, 7.5))
+	await frames(5)
+	await tap("jump", 20)
+	await frames(50)
+	ok(stage.part_at(Vector3i(6, 4, 7)) == "" and main.enemies.get_child_count() == 0, "hitting the power block knocks out every enemy on the ground")
+	main.stop_play()
+
 func t_demo() -> void:
 	Demo.build(stage)
 	ok(stage.find_part("start").size() == 1 and stage.find_part("goal").size() == 1, "sample stage has a start and a goal")
 	var h := await play()
-	var route := [Vector3(4.5, 0, 21.5), Vector3(45.5, 0, 21.5), Vector3(45.5, 0, 17.5), Vector3(36.5, 0, 17.5)]
+	var route := [Vector3(4.5, 0, 23.5), Vector3(45.5, 0, 23.5), Vector3(45.5, 0, 17.5), Vector3(36.5, 0, 17.5)]
 	var wp := 0
 	var held := 0
 	for i in 2400:

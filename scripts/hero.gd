@@ -17,6 +17,8 @@ var stage: Node3D
 var cam_yaw := 0.0
 var power := 0            # 0 small, 1 grown, 2 ember
 var coins := 0
+var keys := {}
+var rift_cd := 0.0
 var twirling := 0.0        # above 0 for the whole time a twirl is in the air
 var float_t := 0.0         # how long the twirl still slows the fall
 var twirl_air_ready := true
@@ -133,6 +135,7 @@ func _physics_process(dt: float) -> void:
 	invuln = maxf(0.0, invuln - dt)
 	stomp_grace = maxf(0.0, stomp_grace - dt)
 	fire_cd = maxf(0.0, fire_cd - dt)
+	rift_cd = maxf(0.0, rift_cd - dt)
 	float_t = maxf(0.0, float_t - dt)
 	_jump_buf = maxf(0.0, _jump_buf - dt)
 	var on_floor := is_on_floor()
@@ -238,6 +241,7 @@ func _physics_process(dt: float) -> void:
 				sfx("land")
 		elif not on_floor and vy < -6.0:
 			sfx("land")
+	_try_doors()
 	if global_position.y < -8.0:
 		die()
 	_animate(dt, hv)
@@ -265,6 +269,29 @@ func _animate(dt: float, hv: Vector3) -> void:
 	_shadow.global_position = Vector3(global_position.x, fy + 0.03, global_position.z)
 	var k := clampf(1.0 - (global_position.y - fy) * 0.08, 0.4, 1.0) * (1.0 if power == 0 else 1.4)
 	_shadow.scale = Vector3(k, 1, k)
+
+## A key door opens when the hero walks into it holding the key of its suit.
+func _try_doors() -> void:
+	if keys.is_empty():
+		return
+	for off: Vector3 in [Vector3(0.5, 0.5, 0), Vector3(-0.5, 0.5, 0), Vector3(0, 0.5, 0.5), Vector3(0, 0.5, -0.5), Vector3(0, -0.2, 0), Vector3(0, height() + 0.2, 0)]:
+		var c: Vector3i = stage.cell_of(global_position + off)
+		if stage.part_at(c) != "door":
+			continue
+		var suit: String = stage.grid[c].get("c", "heart")
+		if int(keys.get(suit, 0)) > 0:
+			keys[suit] -= 1
+			if keys[suit] <= 0:
+				keys.erase(suit)
+			stage.open_door(c)
+			sfx("break")
+			hud_changed.emit()
+			return
+
+func add_key(suit: String) -> void:
+	keys[suit] = int(keys.get(suit, 0)) + 1
+	sfx("coin")
+	hud_changed.emit()
 
 func bounce(strong := false) -> void:
 	velocity.y = 13.5 if (strong or Ctl.held["jump"]) else 9.5

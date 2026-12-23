@@ -15,7 +15,7 @@ var active := true
 var tool := "build"
 var part := "ground"
 var turn := 0
-var box_item := "coin"
+var variant := {"box": "coin", "door": "heart", "key": "heart", "rift": "A"}
 var layer := 1
 var depth := 13
 var view := 0
@@ -38,6 +38,7 @@ var _tool_btns := {}
 var _parts_panel: PanelContainer
 var _size_panel: PanelContainer
 var _size_lbl: Label
+var _count_lbl: Label
 var _arrow_btns := []
 var _arrows := []
 var _ghost: Node3D
@@ -202,6 +203,11 @@ func _build_ui() -> void:
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	th.add_child(sp)
+	_count_lbl = Label.new()
+	_count_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_count_lbl.custom_minimum_size = Vector2(104, 0)
+	_count_lbl.add_theme_font_size_override("font_size", 15)
+	th.add_child(_count_lbl)
 	_btn("New", _new_stage, th, Vector2(70, 64))
 	_btn("Save", _save, th, Vector2(70, 64))
 	_btn("Load", _load, th, Vector2(70, 64))
@@ -229,12 +235,12 @@ func _build_ui() -> void:
 	right.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	var rv := VBoxContainer.new()
 	right.add_child(rv)
-	for t in ["build", "move", "erase"]:
-		var b := _btn(t.capitalize(), _set_tool.bind(t), rv, Vector2(104, 54))
+	for t in ["build", "move", "extrude", "erase"]:
+		var b := _btn(t.capitalize(), _set_tool.bind(t), rv, Vector2(104, 50))
 		b.toggle_mode = true
 		_tool_btns[t] = b
-	_btn("Turn", _turn, rv, Vector2(104, 54))
-	_btn("Undo", undo, rv, Vector2(104, 54))
+	_btn("Turn", _turn, rv, Vector2(104, 50))
+	_btn("Undo", undo, rv, Vector2(104, 50))
 
 	var play := _panel(Control.PRESET_BOTTOM_LEFT, root)
 	play.grow_horizontal = Control.GROW_DIRECTION_END
@@ -252,6 +258,8 @@ func _build_ui() -> void:
 	_size_panel = _panel(Control.PRESET_BOTTOM_RIGHT, root)
 	_size_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_size_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_size_panel.offset_left = -136
+	_size_panel.offset_right = -136
 	var sv := VBoxContainer.new()
 	_size_panel.add_child(sv)
 	_size_lbl = Label.new()
@@ -267,6 +275,10 @@ func _build_ui() -> void:
 		row.add_child(l)
 		_btn("-", stretch.bind(a, -1), row, Vector2(50, 44))
 		_btn("+", stretch.bind(a, 1), row, Vector2(50, 44))
+	var srow := HBoxContainer.new()
+	sv.add_child(srow)
+	_btn("Scale -", scale_sel.bind(-1), srow, Vector2(82, 44))
+	_btn("Scale +", scale_sel.bind(1), srow, Vector2(82, 44))
 	_size_panel.visible = false
 
 	for i in 6:
@@ -307,6 +319,7 @@ func _build_ui() -> void:
 			if Parts.DEFS[p]["cat"] == cat:
 				var b := _btn(Parts.label(p), _pick_part.bind(p), row, Vector2(124, 104))
 				b.icon = main.icons.get(p)
+				b.custom_minimum_size = Vector2(116, 96)
 				b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 				b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 				b.expand_icon = true
@@ -363,9 +376,11 @@ func _status_update() -> void:
 	match tool:
 		"build":
 			s = "Build: " + Parts.label(part)
-			if part == "box":
-				s += " (gives " + Parts.label(box_item) + ")"
+			if variant.has(part):
+				s += " (" + Parts.variant_label(variant[part]) + ", Turn changes it)"
 			s += "  -  tap or drag to place"
+		"extrude":
+			s = "Extrude  -  tap a face to pull that whole flat area out one block"
 		"erase":
 			s = "Erase  -  tap or drag over parts"
 		"move":
@@ -375,9 +390,28 @@ func _status_update() -> void:
 				s = "Move  -  arrows move it, Size makes it longer"
 	_status.text = s + "   [" + where + "]"
 	_view_btn.text = "View: " + VIEW_NAME[view]
+	_update_count()
 	_size_panel.visible = tool == "move" and sel != null
 	if sel != null:
 		_size_lbl.text = "%d x %d x %d" % [sel["s"].x, sel["s"].y, sel["s"].z]
+
+func _update_count() -> void:
+	if _count_lbl == null:
+		return
+	var n: int = stage.count_parts()
+	_count_lbl.text = "Parts\n%d / %d" % [n, Parts.LIMIT_TOTAL]
+	var full := n >= Parts.LIMIT_TOTAL
+	_count_lbl.add_theme_color_override("font_color", Color(1.0, 0.45, 0.4) if full else (Color(1.0, 0.85, 0.4) if n > Parts.LIMIT_TOTAL * 0.9 else Color(0.92, 0.96, 1.0)))
+
+## True when there is room for n more parts; says why not otherwise.
+func _room(n: int, part_name := "") -> bool:
+	if stage.count_parts() + n > Parts.LIMIT_TOTAL:
+		_say("Part limit reached (%d). Erase something first." % Parts.LIMIT_TOTAL)
+		return false
+	if part_name != "" and Parts.DEFS[part_name].get("enemy", false) and stage.count_enemies() + n > Parts.LIMIT_ENEMIES:
+		_say("Enemy limit reached (%d)." % Parts.LIMIT_ENEMIES)
+		return false
+	return true
 
 func _say(msg: String) -> void:
 	_status.text = msg
@@ -460,12 +494,12 @@ func _show_ghost(c: Variant) -> void:
 		_ghost.visible = false
 		_drop.visible = false
 		return
-	if _ghost_part != part:
+	if _ghost_part != part + variant.get(part, ""):
 		if _ghost_vis != null:
 			_ghost_vis.queue_free()
-		_ghost_vis = MeshLib.display(part)
+		_ghost_vis = MeshLib.display(part, variant.get(part, ""))
 		_ghost.add_child(_ghost_vis)
-		_ghost_part = part
+		_ghost_part = part + variant.get(part, "")
 	_ghost_vis.rotation.y = -turn * PI / 2
 	_ghost.visible = true
 	_ghost.position = stage.center(c)
@@ -481,14 +515,15 @@ func _show_ghost(c: Variant) -> void:
 
 func _data_for(p: String) -> Dictionary:
 	var d := {"p": p, "r": turn}
-	if p == "box":
-		d["c"] = box_item
+	if variant.has(p):
+		d["c"] = variant[p]
 	return d
 
 func _put(c: Vector3i, data) -> void:
 	var old = stage.cells.get(c)
 	_group.append([c, old.duplicate() if old != null else null, data.duplicate() if data != null else null])
 	stage.set_cell(c, data)
+	_update_count()
 
 func _commit() -> void:
 	if not _group.is_empty():
@@ -500,7 +535,10 @@ func _commit() -> void:
 func place(c: Vector3i) -> bool:
 	if not stage.in_bounds(c) or stage.part_at(c) != "":
 		return false
-	if Parts.DEFS[part].get("single", false):
+	var single: bool = Parts.DEFS[part].get("single", false)
+	if not _room(0 if (single and not stage.find_part(part).is_empty()) else 1, part):
+		return false
+	if single:
 		for o in stage.find_part(part):
 			_put(o, null)
 	_put(c, _data_for(part))
@@ -521,6 +559,54 @@ func undo() -> void:
 		stage.set_cell(g[i][0], g[i][1])
 	sel = null
 	_status_update()
+
+## Extrude: the whole flat, touching area of the same part on that face is pulled out one block.
+func extrude(cell: Vector3i, normal: Vector3i) -> int:
+	var p: String = stage.part_at(cell)
+	if p == "" or not Parts.solid(p) or normal == Vector3i.ZERO:
+		_say("Tap the face of a block to extrude it")
+		return 0
+	var axis := 0 if normal.x != 0 else (1 if normal.y != 0 else 2)
+	var steps := []
+	for a in 3:
+		if a != axis:
+			for sgn in [1, -1]:
+				var v := Vector3i.ZERO
+				v[a] = sgn
+				steps.append(v)
+	var seen := {cell: true}
+	var todo := [cell]
+	var region := []
+	while not todo.is_empty() and region.size() < 600:
+		var c: Vector3i = todo.pop_back()
+		var out := c + normal
+		if stage.part_at(c) != p or not stage.in_bounds(out) or stage.part_at(out) != "":
+			continue
+		region.append(c)
+		for v: Vector3i in steps:
+			if not seen.has(c + v):
+				seen[c + v] = true
+				todo.append(c + v)
+	if region.is_empty():
+		_say("No room to extrude that way")
+		return 0
+	if not _room(region.size()):
+		return 0
+	for c: Vector3i in region:
+		_put(c + normal, stage.cells[c].duplicate())
+	_commit()
+	_say("Extruded %d blocks" % region.size())
+	return region.size()
+
+## Scale: the selected shape grows (or shrinks) one block on all three sides at once.
+func scale_sel(dir: int) -> bool:
+	if sel == null:
+		return false
+	var ok := false
+	for a in 3:
+		if stretch(a, dir):
+			ok = true
+	return ok
 
 func _sel_cells() -> Array:
 	var out := []
@@ -584,6 +670,8 @@ func stretch(axis: int, dir: int) -> bool:
 					_say("No room to grow that way")
 					return false
 				add.append([t, stage.cells.get(c)])
+		if not _room(add.size()):
+			return false
 		for e in add:
 			if e[1] != null:
 				_put(e[0], e[1].duplicate())
@@ -599,18 +687,19 @@ func _turn() -> void:
 			if d == null:
 				continue
 			var nd: Dictionary = d.duplicate()
-			if nd["p"] == "box":
-				nd["c"] = Parts.BOX_ITEMS[(Parts.BOX_ITEMS.find(nd.get("c", "coin")) + 1) % Parts.BOX_ITEMS.size()]
+			if Parts.VARIANTS.has(nd["p"]):
+				var list: Array = Parts.VARIANTS[nd["p"]]
+				nd["c"] = list[(list.find(nd.get("c", list[0])) + 1) % list.size()]
 				_put(c, nd)
-				_commit()
-				_say("Spark box now gives: " + Parts.label(nd["c"]))
-				return
-			nd["r"] = (nd.get("r", 0) + 1) % 4
-			_put(c, nd)
+				_say(Parts.label(nd["p"]) + " is now: " + Parts.variant_label(nd["c"]))
+			else:
+				nd["r"] = (nd.get("r", 0) + 1) % 4
+				_put(c, nd)
 		_commit()
 		return
-	if part == "box":
-		box_item = Parts.BOX_ITEMS[(Parts.BOX_ITEMS.find(box_item) + 1) % Parts.BOX_ITEMS.size()]
+	if variant.has(part):
+		var list: Array = Parts.VARIANTS[part]
+		variant[part] = list[(list.find(variant[part]) + 1) % list.size()]
 	else:
 		turn = (turn + 1) % 4
 	_status_update()
@@ -623,6 +712,7 @@ func _new_stage() -> void:
 	Demo.flat(stage)
 	undo_stack.clear()
 	sel = null
+	_update_count()
 	_say("New empty stage")
 
 func _save() -> void:
@@ -632,6 +722,7 @@ func _load() -> void:
 	if stage.load_file(SAVE_PATH):
 		undo_stack.clear()
 		sel = null
+		_update_count()
 		_say("Loaded your saved stage")
 	else:
 		_say("No saved stage yet")
@@ -657,6 +748,10 @@ func _stroke_begin(pos: Vector2) -> void:
 			if pk.get("hit", false):
 				_erase_y = pk["cell"].y
 				erase(pk["cell"])
+		"extrude":
+			if pk.get("hit", false):
+				var nrm: Vector3i = Vector3i.UP if view == 1 else (Vector3i(0, 0, 1) if view == 2 else (pk.get("place", pk["cell"]) - pk["cell"]))
+				extrude(pk["cell"], nrm)
 		"move":
 			if pk.get("hit", false):
 				select_cell(pk["cell"])

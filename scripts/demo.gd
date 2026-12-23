@@ -56,4 +56,19 @@ static func build(st: Node3D) -> void:
 	for i in 3:
 		st.set_cell(Vector3i(35, 2 + i * 2, 14), {"p": "coin", "r": 0})
 	st.set_cell(Vector3i(36, 7, 17), {"p": "goal", "r": 0})
+	# rift gate pair: a shortcut from near the start to the far side of the pond
+	st.set_cell(Vector3i(6, 1, 7), {"p": "rift", "r": 0, "c": "A"})
+	st.set_cell(Vector3i(33, 1, 8), {"p": "rift", "r": 0, "c": "A"})
+	# heart key on the hill opens the heart door to a coin room
+	st.set_cell(Vector3i(19, 3, 16), {"p": "key", "r": 0, "c": "heart"})
+	_fill(st, Vector3i(8, 1, 19), Vector3i(12, 2, 19), "stone")
+	_fill(st, Vector3i(8, 1, 22), Vector3i(12, 2, 22), "stone")
+	_fill(st, Vector3i(12, 1, 20), Vector3i(12, 2, 21), "stone")
+	_fill(st, Vector3i(8, 3, 19), Vector3i(12, 3, 22), "stone")
+	_fill(st, Vector3i(8, 1, 20), Vector3i(8, 2, 21), "door", {"c": "heart"})
+	_fill(st, Vector3i(10, 1, 20), Vector3i(11, 1, 21), "coin")
+	# power switch beside a brick wall, and a power block over the grubs
+	st.set_cell(Vector3i(15, 1, 21), {"p": "pswitch", "r": 0})
+	_fill(st, Vector3i(17, 1, 20), Vector3i(19, 2, 20), "brick")
+	st.set_cell(Vector3i(23, 4, 17), {"p": "powblock", "r": 0})
 	st.flush()

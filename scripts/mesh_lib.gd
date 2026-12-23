@@ -1,174 +1,252 @@
 extends RefCounted
 ## Builds every shape in code: rounded blocks, wedges and lathe-turned props.
 
-const BLOCK_SHADER := """
-shader_type spatial;
-render_mode RMODE;
-uniform vec3 base_col : source_color = vec3(0.5);
-uniform vec3 top_col : source_color = vec3(0.3, 0.65, 0.25);
-uniform int pattern = 0;
-uniform float force_top = 0.0;
-uniform float alpha = 1.0;
-varying vec3 lp;
-varying vec3 wn;
-varying vec4 cd;
-float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-float vn(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }
-void vertex() {
-	lp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	wn = normalize(mat3(MODEL_MATRIX) * NORMAL);
-	cd = INSTANCE_CUSTOM;
-}
-void fragment() {
-	vec3 an = abs(wn);
-	bool is_top = wn.y > 0.6;
-	vec2 uv = an.y > 0.6 ? lp.xz : (an.x > an.z ? lp.zy : lp.xy);
-	vec2 cuv = fract(uv);
-	float edge = min(min(cuv.x, 1.0 - cuv.x), min(cuv.y, 1.0 - cuv.y));
-	float n = vn(uv * 6.0) * 0.6 + vn(uv * 19.0) * 0.4;
-	vec3 c = base_col;
-	float rough = 0.9;
-	float emi = 0.0;
-	float grassy = max(cd.r, force_top);
-	if (pattern == 1) {
-		vec3 dirt = base_col * (0.78 + 0.4 * n);
-		dirt *= 1.0 - 0.25 * step(0.86, vn(uv * 11.0));
-		vec3 grass = top_col * (0.8 + 0.35 * n) + vec3(0.03, 0.05, 0.0) * step(0.5, fract((uv.x + uv.y) * 0.5));
-		if (is_top) {
-			c = grassy > 0.5 ? grass : dirt;
-		} else {
-			float fringe = 0.78 + 0.07 * sin(uv.x * 25.0) + 0.08 * vn(uv * 9.0);
-			c = (grassy > 0.5 && cuv.y > fringe && an.y < 0.3) ? grass * 0.92 : dirt;
-		}
-	} else if (pattern == 2) {
-		c = base_col * (0.84 + 0.22 * n);
-		c *= mix(0.62, 1.0, smoothstep(0.0, 0.07, edge));
-		c *= 1.0 - 0.22 * (1.0 - smoothstep(0.0, 0.02, abs(edge - 0.17)));
-		rough = 0.7;
-	} else if (pattern == 3) {
-		float v = cuv.y * 3.0;
-		float row = floor(v);
-		float u = cuv.x * 2.0 + 0.5 * mod(row, 2.0);
-		vec2 f = fract(vec2(u, v));
-		float m = smoothstep(0.0, 0.05, min(min(f.x, 1.0 - f.x) * 0.5, min(f.y, 1.0 - f.y) * 0.33));
-		float tone = 0.8 + 0.3 * h21(floor(vec2(u, v)) + floor(uv) * 7.0);
-		c = mix(vec3(0.80, 0.74, 0.64), base_col * tone * (0.9 + 0.2 * n), m);
-	} else if (pattern == 4) {
-		bool used = cd.g > 0.5;
-		vec3 body = used ? vec3(0.36, 0.33, 0.32) : base_col;
-		c = body * (0.9 + 0.15 * n);
-		c *= mix(0.55, 1.0, smoothstep(0.0, 0.08, edge));
-		float d = abs(cuv.x - 0.5) + abs(cuv.y - 0.5);
-		float ring = 1.0 - smoothstep(0.0, 0.02, abs(d - 0.27) - 0.035);
-		float dot_ = 1.0 - smoothstep(0.08, 0.1, d);
-		float mark = max(ring, dot_);
-		vec3 gold = vec3(1.0, 0.82, 0.25);
-		c = mix(c, used ? vec3(0.5) : gold, mark);
-		emi = used ? 0.0 : mark * (0.45 + 0.3 * sin(TIME * 3.0));
-		rough = 0.5;
-	} else if (pattern == 5) {
-		float s = smoothstep(0.9, 1.0, sin((uv.x + uv.y) * 9.0 + n * 2.0) * 0.5 + 0.5);
-		c = base_col + vec3(s * 0.22);
-		c = mix(vec3(0.92, 0.97, 1.0), c, smoothstep(0.0, 0.06, edge));
-		float fr = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
-		c += vec3(fr * 0.3);
-		rough = 0.08;
-	}
-	ALBEDO = c;
-	ROUGHNESS = rough;
-	EMISSION = c * emi;
-	//ALPHA
-}
-"""
-
-static var _shader_opaque: Shader
-static var _shader_clear: Shader
+const TEX := 64
 static var _cache := {}
+static var _noise: FastNoiseLite
 
-static func block_material(part: String, force_top := false) -> ShaderMaterial:
-	if _shader_opaque == null:
-		_shader_opaque = Shader.new()
-		_shader_opaque.code = BLOCK_SHADER.replace("RMODE", "cull_back")
-		_shader_clear = Shader.new()
-		_shader_clear.code = BLOCK_SHADER.replace("RMODE", "cull_back, blend_mix, depth_draw_always").replace("//ALPHA", "ALPHA = alpha;")
-	var d: Dictionary = Parts.DEFS[part]
-	var m := ShaderMaterial.new()
-	m.shader = _shader_clear if d.get("clear", false) else _shader_opaque
-	m.set_shader_parameter("base_col", d["col"])
-	m.set_shader_parameter("top_col", d.get("top", d["col"]))
-	m.set_shader_parameter("pattern", d["pat"])
-	m.set_shader_parameter("force_top", 1.0 if force_top else 0.0)
-	m.set_shader_parameter("alpha", 0.66)
+# ---------------------------------------------------------------- cheap blocks
+# Every block is a plain 12-triangle cube wearing a small flat image, baked once at start.
+
+static func _n(u: float, v: float, f: float) -> float:
+	if _noise == null:
+		_noise = FastNoiseLite.new()
+		_noise.seed = 7
+		_noise.frequency = 1.0
+	return _noise.get_noise_2d(u * f, v * f) * 0.5 + 0.5
+
+static func suit_polys(s: String) -> Array:
+	var out := []
+	var heart := PackedVector2Array()
+	for i in 28:
+		var t := TAU * i / 28.0
+		heart.append(Vector2(16.0 * pow(sin(t), 3.0), 13.0 * cos(t) - 5.0 * cos(2 * t) - 2.0 * cos(3 * t) - cos(4 * t)) / 17.0 * 0.42 + Vector2(0, 0.06))
+	match s:
+		"heart":
+			out.append(heart)
+		"diamond":
+			out.append(PackedVector2Array([Vector2(0, 0.46), Vector2(0.33, 0), Vector2(0, -0.46), Vector2(-0.33, 0)]))
+		"spade":
+			var sp := PackedVector2Array()
+			for q in heart:
+				sp.append(Vector2(q.x, -q.y + 0.1))
+			out.append(sp)
+			out.append(PackedVector2Array([Vector2(-0.17, -0.46), Vector2(0.17, -0.46), Vector2(0, -0.05)]))
+		"club":
+			for c in [Vector2(0, 0.22), Vector2(-0.22, -0.06), Vector2(0.22, -0.06)]:
+				var circ := PackedVector2Array()
+				for i in 14:
+					circ.append(c + Vector2(cos(TAU * i / 14.0), sin(TAU * i / 14.0)) * 0.2)
+				out.append(circ)
+			out.append(PackedVector2Array([Vector2(-0.17, -0.46), Vector2(0.17, -0.46), Vector2(0, 0.05)]))
+	return out
+
+static func _in_polys(polys: Array, p: Vector2) -> bool:
+	for poly in polys:
+		if Geometry2D.is_point_in_polygon(p, poly):
+			return true
+	return false
+
+## One pixel of a block face. face: 0 top, 1 side, 2 bottom. u, v in 0..1 (v runs down).
+static func _px(kind: String, face: int, u: float, v: float, polys: Array) -> Color:
+	var n := _n(u, v, 6.0) * 0.6 + _n(u + 3.0, v, 19.0) * 0.4
+	var edge := minf(minf(u, 1.0 - u), minf(v, 1.0 - v))
+	var c := Color(0.5, 0.5, 0.5)
+	if kind == "ground" or kind == "dirt":
+		var d: Dictionary = Parts.DEFS["ground"]
+		var dirt: Color = d["col"] * (0.78 + 0.4 * n)
+		if _n(u, v, 11.0) > 0.72:
+			dirt = dirt * 0.78
+		var grass: Color = d["top"] * (0.82 + 0.34 * n)
+		if kind == "dirt" or face == 2:
+			c = dirt
+		elif face == 0:
+			c = grass
+		else:
+			c = grass * 0.94 if v < 0.2 + 0.06 * sin(u * 25.0) + 0.07 * _n(u, 0.0, 9.0) else dirt
+	elif kind == "stone":
+		c = Parts.DEFS["stone"]["col"] * (0.84 + 0.22 * n)
+		c = c * lerpf(0.62, 1.0, smoothstep(0.0, 0.07, edge))
+		if absf(edge - 0.17) < 0.018:
+			c = c * 0.78
+	elif kind == "brick":
+		var vv := v * 3.0
+		var row := floorf(vv)
+		var uu := u * 2.0 + 0.5 * fmod(row, 2.0)
+		var fx := fposmod(uu, 1.0)
+		var fy := fposmod(vv, 1.0)
+		var m := minf(minf(fx, 1.0 - fx) * 0.5, minf(fy, 1.0 - fy) * 0.33)
+		var tone := 0.82 + 0.26 * _n(floorf(uu) * 7.3, row * 3.1, 1.0)
+		c = Color(0.80, 0.74, 0.64) if m < 0.035 else Parts.DEFS["brick"]["col"] * tone * (0.9 + 0.2 * n)
+	elif kind == "box" or kind == "box_used":
+		var used := kind == "box_used"
+		c = (Color(0.36, 0.33, 0.32) if used else Parts.DEFS["box"]["col"]) * (0.9 + 0.15 * n)
+		c = c * lerpf(0.55, 1.0, smoothstep(0.0, 0.08, edge))
+		var dd := absf(u - 0.5) + absf(v - 0.5)
+		if absf(dd - 0.27) < 0.045 or dd < 0.09:
+			c = Color(0.5, 0.5, 0.5) if used else Color(1.0, 0.82, 0.25)
+	elif kind == "ice":
+		c = Parts.DEFS["ice"]["col"]
+		if sin((u + v) * 9.0 + n * 2.0) > 0.86:
+			c = c.lightened(0.3)
+		c = c.lerp(Color(0.92, 0.97, 1.0), 1.0 - smoothstep(0.0, 0.07, edge))
+		c.a = 0.68
+	elif kind == "powblock":
+		c = Parts.DEFS["powblock"]["col"] * (0.9 + 0.15 * n)
+		c = c * lerpf(0.5, 1.0, smoothstep(0.0, 0.08, edge))
+		var q := Vector2(u - 0.5, v - 0.5)
+		var ang := atan2(q.y, q.x)
+		var burst := 0.2 + 0.12 * absf(cos(ang * 4.0))
+		if q.length() < burst:
+			c = Color(1.0, 0.86, 0.2) if q.length() > 0.09 else Color(1, 1, 1)
+	elif kind.begins_with("door_"):
+		var col: Color = Parts.SUIT_COL[kind.substr(5)]
+		c = col.darkened(0.25) * (0.92 + 0.12 * n)
+		c = c * lerpf(0.45, 1.0, smoothstep(0.0, 0.07, edge))
+		if absf(edge - 0.13) < 0.02:
+			c = col.lightened(0.35)
+		if _in_polys(polys, Vector2(u - 0.5, 0.5 - v) * 1.45):
+			c = Color(1, 1, 1)
+	if kind != "ice":
+		c.a = 1.0
+	return c
+
+static func block_tex(kind: String, face: int) -> ImageTexture:
+	var key := "tex_%s_%d" % [kind, face]
+	if _cache.has(key):
+		return _cache[key]
+	var same := kind != "ground"      # only ground looks different on top, side and bottom
+	if same and face != 0:
+		_cache[key] = block_tex(kind, 0)
+		return _cache[key]
+	var polys := suit_polys(kind.substr(5)) if kind.begins_with("door_") else []
+	var img := Image.create(TEX, TEX, true, Image.FORMAT_RGBA8)
+	for y in TEX:
+		for x in TEX:
+			img.set_pixel(x, y, _px(kind, face, (x + 0.5) / TEX, (y + 0.5) / TEX, polys))
+	img.generate_mipmaps()
+	var t := ImageTexture.create_from_image(img)
+	_cache[key] = t
+	return t
+
+static func block_mat(kind: String, face: int) -> StandardMaterial3D:
+	var key := "mat_%s_%d" % [kind, face]
+	if _cache.has(key):
+		return _cache[key]
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = block_tex(kind, face)
+	m.roughness = 1.0
+	m.metallic_specular = 0.0
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	if kind == "ice":
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.roughness = 0.2
+		m.metallic_specular = 0.5
+	_cache[key] = m
 	return m
 
-static func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, na: Vector3, nb: Vector3, nc: Vector3) -> void:
+static func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, na: Vector3, nb: Vector3, nc: Vector3,
+		ua := Vector2.ZERO, ub := Vector2.ZERO, uc := Vector2.ZERO) -> void:
 	var out := (na + nb + nc)
 	if (b - a).cross(c - a).dot(out) > 0.0:
-		st.set_normal(na); st.add_vertex(a)
-		st.set_normal(nc); st.add_vertex(c)
-		st.set_normal(nb); st.add_vertex(b)
+		st.set_normal(na); st.set_uv(ua); st.add_vertex(a)
+		st.set_normal(nc); st.set_uv(uc); st.add_vertex(c)
+		st.set_normal(nb); st.set_uv(ub); st.add_vertex(b)
 	else:
-		st.set_normal(na); st.add_vertex(a)
-		st.set_normal(nb); st.add_vertex(b)
-		st.set_normal(nc); st.add_vertex(c)
+		st.set_normal(na); st.set_uv(ua); st.add_vertex(a)
+		st.set_normal(nb); st.set_uv(ub); st.add_vertex(b)
+		st.set_normal(nc); st.set_uv(uc); st.add_vertex(c)
 
-static func _flat(st: SurfaceTool, pts: Array, n: Vector3) -> void:
+static func _flat(st: SurfaceTool, pts: Array, n: Vector3, uvs: Array = []) -> void:
 	for i in range(1, pts.size() - 1):
-		_tri(st, pts[0], pts[i], pts[i + 1], n, n, n)
+		if uvs.is_empty():
+			_tri(st, pts[0], pts[i], pts[i + 1], n, n, n)
+		else:
+			_tri(st, pts[0], pts[i], pts[i + 1], n, n, n, uvs[0], uvs[i], uvs[i + 1])
 
-static func rounded_box(r := 0.04) -> ArrayMesh:
-	if _cache.has("box"):
-		return _cache["box"]
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+static func _side_uv(p: Vector3, n: Vector3) -> Vector2:
+	var u := p.z if absf(n.x) > 0.5 else p.x
+	return Vector2(u + 0.5, 0.5 - p.y)
+
+## Plain cube (or wedge) with three surfaces: top, sides, bottom, each with its flat image.
+static func block_mesh(kind: String, is_wedge := false) -> ArrayMesh:
+	var key := "mesh_%s_%s" % [kind, is_wedge]
+	if _cache.has(key):
+		return _cache[key]
+	var mesh := ArrayMesh.new()
 	var h := 0.5
-	var t := [-h, -h + r, h - r, h]
-	var lim := Vector3.ONE * (h - r)
-	for n: Vector3 in [Vector3.RIGHT, Vector3.LEFT, Vector3.UP, Vector3.DOWN, Vector3.BACK, Vector3.FORWARD]:
-		var u := Vector3(n.y, n.z, n.x)
-		var v := n.cross(u)
-		for i in 3:
-			for j in 3:
-				var q := [Vector2(t[i], t[j]), Vector2(t[i + 1], t[j]), Vector2(t[i + 1], t[j + 1]), Vector2(t[i], t[j + 1])]
-				var ps := []
-				var ns := []
-				for c: Vector2 in q:
-					var p: Vector3 = n * h + u * c.x + v * c.y
-					var inner := p.clamp(-lim, lim)
-					var nn := (p - inner).normalized()
-					ps.append(inner + nn * r)
-					ns.append(nn)
-				_tri(st, ps[0], ps[1], ps[2], ns[0], ns[1], ns[2])
-				_tri(st, ps[0], ps[2], ps[3], ns[0], ns[2], ns[3])
-	var m := st.commit()
-	_cache["box"] = m
-	return m
-
-## Wedge that is low on -X and high on +X.
-static func wedge() -> ArrayMesh:
-	if _cache.has("wedge"):
-		return _cache["wedge"]
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var a := Vector3(-0.5, -0.5, -0.5)
-	var b := Vector3(0.5, -0.5, -0.5)
-	var c := Vector3(0.5, 0.5, -0.5)
-	var a2 := Vector3(-0.5, -0.5, 0.5)
-	var b2 := Vector3(0.5, -0.5, 0.5)
-	var c2 := Vector3(0.5, 0.5, 0.5)
-	_flat(st, [a, a2, c2, c], Vector3(-1, 1, 0).normalized())
-	_flat(st, [a, b, b2, a2], Vector3.DOWN)
-	_flat(st, [b, c, c2, b2], Vector3.RIGHT)
-	_flat(st, [a, b, c], Vector3.FORWARD)
-	_flat(st, [a2, b2, c2], Vector3.BACK)
-	var m := st.commit()
-	_cache["wedge"] = m
-	return m
+	for face in 3:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		if not is_wedge:
+			if face == 0:
+				_flat(st, [Vector3(-h, h, -h), Vector3(h, h, -h), Vector3(h, h, h), Vector3(-h, h, h)], Vector3.UP,
+					[Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)])
+			elif face == 2:
+				_flat(st, [Vector3(-h, -h, -h), Vector3(h, -h, -h), Vector3(h, -h, h), Vector3(-h, -h, h)], Vector3.DOWN,
+					[Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)])
+			else:
+				for n: Vector3 in [Vector3.RIGHT, Vector3.LEFT, Vector3.BACK, Vector3.FORWARD]:
+					var t := Vector3.UP.cross(n)
+					var ps := [n * h - t * h + Vector3.UP * h, n * h + t * h + Vector3.UP * h, n * h + t * h - Vector3.UP * h, n * h - t * h - Vector3.UP * h]
+					_flat(st, ps, n, [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)])
+		else:
+			var a := Vector3(-h, -h, -h); var b := Vector3(h, -h, -h); var c := Vector3(h, h, -h)
+			var a2 := Vector3(-h, -h, h); var b2 := Vector3(h, -h, h); var c2 := Vector3(h, h, h)
+			if face == 0:
+				_flat(st, [a, a2, c2, c], Vector3(-1, 1, 0).normalized(), [Vector2(0, 0), Vector2(0, 1), Vector2(1, 1), Vector2(1, 0)])
+			elif face == 2:
+				_flat(st, [a, b, b2, a2], Vector3.DOWN, [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)])
+			else:
+				_flat(st, [b, c, c2, b2], Vector3.RIGHT, [_side_uv(b, Vector3.RIGHT), _side_uv(c, Vector3.RIGHT), _side_uv(c2, Vector3.RIGHT), _side_uv(b2, Vector3.RIGHT)])
+				_flat(st, [a, b, c], Vector3.FORWARD, [_side_uv(a, Vector3.FORWARD), _side_uv(b, Vector3.FORWARD), _side_uv(c, Vector3.FORWARD)])
+				_flat(st, [a2, b2, c2], Vector3.BACK, [_side_uv(a2, Vector3.BACK), _side_uv(b2, Vector3.BACK), _side_uv(c2, Vector3.BACK)])
+		st.commit(mesh)
+		# wedge sides are plain dirt so the grass fringe does not run along the slanted edge
+		var mk := "dirt" if (is_wedge and face == 1) else kind
+		mesh.surface_set_material(face, block_mat(mk, face))
+	_cache[key] = mesh
+	return mesh
 
 static func wedge_points() -> PackedVector3Array:
 	return PackedVector3Array([Vector3(-0.5, -0.5, -0.5), Vector3(0.5, -0.5, -0.5), Vector3(0.5, 0.5, -0.5),
 		Vector3(-0.5, -0.5, 0.5), Vector3(0.5, -0.5, 0.5), Vector3(0.5, 0.5, 0.5)])
+
+## Which image set a placed part wears.
+static func vis_kind(part: String, data: Dictionary = {}, covered := false) -> String:
+	match part:
+		"ground":
+			return "dirt" if covered else "ground"
+		"slope":
+			return "ground"
+		"box":
+			return "box_used" if data.get("used", false) else "box"
+		"fcoin":
+			return "ice"
+		"door":
+			return "door_" + String(data.get("c", "heart"))
+	return part
+
+## Flat shape cut from an outline and given a little thickness (keys, rift stars).
+static func plate(polys: Array, thick: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var z := thick * 0.5
+	for poly: PackedVector2Array in polys:
+		var tris := Geometry2D.triangulate_polygon(poly)
+		for i in range(0, tris.size(), 3):
+			var p0 := poly[tris[i]]; var p1 := poly[tris[i + 1]]; var p2 := poly[tris[i + 2]]
+			_tri(st, Vector3(p0.x, p0.y, z), Vector3(p1.x, p1.y, z), Vector3(p2.x, p2.y, z), Vector3.BACK, Vector3.BACK, Vector3.BACK)
+			_tri(st, Vector3(p0.x, p0.y, -z), Vector3(p1.x, p1.y, -z), Vector3(p2.x, p2.y, -z), Vector3.FORWARD, Vector3.FORWARD, Vector3.FORWARD)
+		var centre := Vector2.ZERO
+		for q in poly:
+			centre += q
+		centre /= poly.size()
+		for i in poly.size():
+			var q0 := poly[i]; var q1 := poly[(i + 1) % poly.size()]
+			var nn := Vector3((q0 + q1).x * 0.5 - centre.x, (q0 + q1).y * 0.5 - centre.y, 0).normalized()
+			_flat(st, [Vector3(q0.x, q0.y, z), Vector3(q1.x, q1.y, z), Vector3(q1.x, q1.y, -z), Vector3(q0.x, q0.y, -z)], nn)
+	return st.commit()
 
 ## Turns a 2D outline (radius, height) around the Y axis.
 static func lathe(profile: Array, segs: int, smooth := true) -> ArrayMesh:
@@ -253,9 +331,41 @@ static func coin_node() -> Node3D:
 	return n
 
 ## Visual for any non-block part, centred on the cell centre.
-static func prop(part: String) -> Node3D:
+static func prop(part: String, variant := "") -> Node3D:
 	var n := Node3D.new()
 	match part:
+		"key":
+			var suit := variant if variant != "" else "heart"
+			var col: Color = Parts.SUIT_COL[suit]
+			var km := _mat(col, 0.25, 0.35, 0.6)
+			var head := _mi(plate(suit_polys(suit), 0.1), km, Vector3(0, 0.12, 0), Vector3.ZERO, Vector3.ONE * 0.5)
+			n.add_child(head)
+			n.add_child(_mi(lathe([Vector2(0, -0.36), Vector2(0.045, -0.36), Vector2(0.045, -0.08), Vector2(0, -0.08)], 8), _mat(Color(1.0, 0.85, 0.3), 0.3, 0.2, 0.8)))
+			n.add_child(_mi(plate([PackedVector2Array([Vector2(0, -0.36), Vector2(0.14, -0.36), Vector2(0.14, -0.29), Vector2(0, -0.29)]),
+				PackedVector2Array([Vector2(0, -0.25), Vector2(0.1, -0.25), Vector2(0.1, -0.19), Vector2(0, -0.19)])], 0.06), _mat(Color(1.0, 0.85, 0.3), 0.3, 0.2, 0.8)))
+		"rift":
+			var ch := variant if variant != "" else "A"
+			var rc: Color = Parts.RIFT_COL[ch]
+			var star := PackedVector2Array()
+			for i in 12:
+				var r := 0.72 if i % 2 == 0 else 0.42
+				star.append(Vector2(cos(TAU * i / 12.0 + PI / 2), sin(TAU * i / 12.0 + PI / 2)) * r)
+			var spin := Node3D.new()
+			spin.name = "Spin"
+			spin.position.y = 0.28
+			spin.add_child(_mi(plate([star], 0.05), _mat(Color(rc.r, rc.g, rc.b, 0.55), 0.3, 1.6)))
+			spin.add_child(_mi(plate([star], 0.07), _mat(Color(1, 1, 1, 0.8), 0.3, 1.2), Vector3.ZERO, Vector3(0, 0, PI / 6), Vector3.ONE * 0.5))
+			for i in 6:
+				var a := TAU * i / 6.0 + PI / 2
+				spin.add_child(_mi(_ball(1.0), _mat(rc.lightened(0.4), 0.3, 2.0), Vector3(cos(a), sin(a), 0) * 0.72, Vector3.ZERO, Vector3.ONE * 0.06))
+			n.add_child(spin)
+			n.add_child(_mi(lathe([Vector2(0, -0.5), Vector2(0.42, -0.5), Vector2(0.36, -0.44), Vector2(0, -0.44)], 12), _mat(rc.darkened(0.3), 0.4, 0.5)))
+		"pswitch":
+			n.add_child(_mi(lathe([Vector2(0, -0.5), Vector2(0.42, -0.5), Vector2(0.42, -0.42), Vector2(0.34, -0.38), Vector2(0, -0.38)], 14), _mat(Color(0.8, 0.82, 0.88), 0.4, 0.0, 0.5)))
+			var dome := _mi(lathe([Vector2(0.32, -0.38), Vector2(0.33, -0.2), Vector2(0.26, -0.06), Vector2(0.12, 0.02), Vector2(0, 0.04)], 14), _mat(Color(0.2, 0.4, 0.95), 0.3, 0.5))
+			dome.name = "Dome"
+			n.add_child(dome)
+			n.add_child(_mi(lathe([Vector2(0, 0.045), Vector2(0.1, 0.03), Vector2(0, 0.06)], 8), _mat(Color(1, 0.95, 0.4), 0.3, 1.2)))
 		"coin":
 			n.add_child(coin_node())
 		"fcoin":
@@ -305,17 +415,15 @@ static func prop(part: String) -> Node3D:
 	return n
 
 ## Visual for any part, for icons, ghosts and editor display.
-static func display(part: String) -> Node3D:
-	if Parts.solid(part) and part != "fcoin":
-		var mesh: Mesh = wedge() if Parts.DEFS[part].get("wedge", false) else rounded_box()
-		var n := Node3D.new()
-		n.add_child(_mi(mesh, block_material(part, true)))
+static func display(part: String, variant := "") -> Node3D:
+	if Parts.solid(part):
+		var n := prop("fcoin") if part == "fcoin" else Node3D.new()
+		var data := {"c": variant} if variant != "" else {}
+		var mi := MeshInstance3D.new()
+		mi.mesh = block_mesh(vis_kind(part, data), Parts.DEFS[part].get("wedge", false))
+		n.add_child(mi)
 		return n
-	if part == "fcoin":
-		var n := prop("fcoin")
-		n.add_child(_mi(rounded_box(), block_material("fcoin")))
-		return n
-	return prop(part)
+	return prop(part, variant)
 
 static func line_box() -> ArrayMesh:
 	var im := ArrayMesh.new()

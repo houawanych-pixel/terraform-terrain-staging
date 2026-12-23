@@ -17,6 +17,10 @@ var cam_yaw := -PI / 2
 var cam_pitch := -0.42
 var cam_dist := 9.5
 var headless := false
+var switch_t := 0.0
+var _sw_bricks := []
+var _sw_coins := []
+var _turn_hint: Label
 var _restart_t := -1.0
 var _win_t := -1.0
 
@@ -29,6 +33,7 @@ func _ready() -> void:
 	stage.fx.connect(_on_fx)
 	stage.box_item.connect(_on_box_item)
 	stage.coin_freed.connect(func(c): _spawn_pickup("coin", stage.center(c)))
+	stage.power.connect(_on_power)
 	cam = Camera3D.new()
 	cam.far = 300
 	add_child(cam)
@@ -48,6 +53,21 @@ func _ready() -> void:
 	play_ui.theme = editor.make_theme()
 	play_ui.visible = false
 	layer.add_child(play_ui)
+	var hint_layer := CanvasLayer.new()
+	hint_layer.layer = 10
+	add_child(hint_layer)
+	_turn_hint = Label.new()
+	_turn_hint.text = "Turn your phone sideways to build and play"
+	_turn_hint.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_turn_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_turn_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_turn_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_turn_hint.add_theme_font_size_override("font_size", 34)
+	var hb := StyleBoxFlat.new()
+	hb.bg_color = Color(0.05, 0.07, 0.12, 0.96)
+	_turn_hint.add_theme_stylebox_override("normal", hb)
+	_turn_hint.visible = false
+	hint_layer.add_child(_turn_hint)
 	var special := args.has("--selftest") or args.has("--shots")
 	if special or not stage.load_file(editor.SAVE_PATH):
 		Demo.build(stage)
@@ -120,7 +140,10 @@ func _make_icons() -> void:
 	we.environment = env
 	vp.add_child(we)
 	for p in Parts.ORDER:
-		var n := MeshLib.display(p)
+		var n := MeshLib.display(p, Parts.default_variant(p))
+		if p == "rift":
+			n.scale = Vector3.ONE * 0.62
+			n.position.y = -0.1
 		if p == "goal":
 			n.scale = Vector3.ONE * 0.55
 			n.position.y = -0.25
@@ -162,8 +185,8 @@ func start_play() -> void:
 	hero.fired.connect(_on_fire)
 	for c in stage.grid:
 		var p: String = stage.grid[c]["p"]
-		if p in ["coin", "grow", "ember", "goal"]:
-			_spawn_pickup(p, stage.center(c))
+		if p in ["coin", "grow", "ember", "goal", "key", "rift", "pswitch"]:
+			_spawn_pickup(p, stage.center(c), 0.0, String(stage.grid[c].get("c", "")))
 		elif p in ["grub", "bramble"]:
 			var e = preload("res://scripts/enemy.gd").new()
 			e.kind = p
@@ -178,6 +201,9 @@ func start_play() -> void:
 	play_ui.visible = true
 	_restart_t = -1.0
 	_win_t = -1.0
+	switch_t = 0.0
+	_sw_bricks.clear()
+	_sw_coins.clear()
 	_update_play_cam(1.0)
 
 func stop_play() -> void:
@@ -192,9 +218,11 @@ func stop_play() -> void:
 	Ctl.clear()
 	editor.set_active(true)
 
-func _spawn_pickup(kind: String, pos: Vector3, rise := 0.0) -> Node3D:
+func _spawn_pickup(kind: String, pos: Vector3, rise := 0.0, variant := "") -> Node3D:
 	var pk = preload("res://scripts/pickup.gd").new()
 	pk.kind = kind
+	pk.variant = variant
+	pk.main = self
 	pk.hero = hero
 	pk.stage = stage
 	pk.rise = rise
@@ -210,6 +238,71 @@ func _on_box_item(kind: String, c: Vector3i) -> void:
 		_burst(stage.center(c) + Vector3(0, 0.9, 0), Color(1.0, 0.8, 0.2), 8)
 	else:
 		_spawn_pickup(kind, stage.center(c) + Vector3(0, 0.2, 0), 0.85)
+
+## The other gate of the same pair (the next one round if there are more than two).
+func rift_partner(gate: Node3D) -> Node3D:
+	var same := []
+	for a in actors.get_children():
+		if a.get("kind") == "rift" and a.variant == gate.variant:
+			same.append(a)
+	if same.size() < 2:
+		return null
+	return same[(same.find(gate) + 1) % same.size()]
+
+func _hero_in_cell(c: Vector3i) -> bool:
+	var hp := hero.global_position
+	return hp.x > c.x - 0.35 and hp.x < c.x + 1.35 and hp.z > c.z - 0.35 and hp.z < c.z + 1.35 and hp.y > c.y - hero.height() and hp.y < c.y + 1.0
+
+## Power switch: for a few seconds every brick is a coin and every coin is a brick.
+func press_switch() -> void:
+	if switch_t > 0.0:
+		switch_t = 8.0
+		return
+	switch_t = 8.0
+	var bricks: Array = stage.find_part("brick")
+	var coins := []
+	for a in actors.get_children():
+		if a.get("kind") == "coin" and not a.taken and a.rise <= 0.0:
+			coins.append(a)
+	for c: Vector3i in bricks:
+		stage.set_cell(c, null)
+		var pk := _spawn_pickup("coin", stage.center(c))
+		pk.from_cell = c
+		_sw_coins.append(pk)
+	for pk in coins:
+		var c: Vector3i = stage.cell_of(pk.global_position)
+		if _hero_in_cell(c) or stage.solid_at(c):
+			continue
+		stage.set_cell(c, {"p": "brick", "r": 0})
+		_sw_bricks.append(c)
+		pk.taken = true
+		pk.queue_free()
+	_burst(hero.global_position + Vector3(0, 0.5, 0), Color(0.3, 0.5, 1.0), 14)
+	play_ui.queue_redraw()
+
+func _end_switch() -> void:
+	for pk in _sw_coins:
+		if is_instance_valid(pk) and not pk.taken:
+			var c: Vector3i = pk.from_cell
+			if not _hero_in_cell(c) and not stage.solid_at(c):
+				stage.set_cell(c, {"p": "brick", "r": 0})
+			pk.taken = true
+			pk.queue_free()
+	for c: Vector3i in _sw_bricks:
+		if stage.part_at(c) == "brick":
+			stage.set_cell(c, null)
+			_spawn_pickup("coin", stage.center(c))
+	_sw_coins.clear()
+	_sw_bricks.clear()
+	play_ui.queue_redraw()
+
+## Power block: knocks out every enemy standing on the ground nearby.
+func _on_power(c: Vector3i) -> void:
+	if enemies == null:
+		return
+	for e in enemies.get_children():
+		if e.alive and e.vy == 0.0 and e.global_position.distance_to(stage.center(c)) < 14.0:
+			e.squash()
 
 func _on_fire(pos: Vector3, dir: Vector3) -> void:
 	var f = preload("res://scripts/fireball.gd").new()
@@ -231,6 +324,14 @@ func _on_fx(kind: String, pos: Vector3) -> void:
 			_burst(pos, Color(0.9, 0.9, 0.85), 10)
 		"spark":
 			_burst(pos, Color(1.0, 0.95, 0.5), 8)
+		"power":
+			_burst(pos, Color(1.0, 0.86, 0.2), 20)
+			if hero != null:
+				hero.sfx("break")
+		"door":
+			_burst(pos, Color(0.95, 0.95, 0.95), 10)
+		"rift":
+			_burst(pos, Color(0.6, 0.9, 1.0), 12)
 		"bump":
 			_burst(pos + Vector3(0, -0.5, 0), Color(1, 1, 1), 4)
 
@@ -249,7 +350,7 @@ func _burst(pos: Vector3, col: Color, n: int) -> void:
 	p.scale_amount_min = 0.1
 	p.scale_amount_max = 0.24
 	p.gravity = Vector3(0, -18, 0)
-	p.mesh = MeshLib.rounded_box()
+	p.mesh = MeshLib.block_mesh("stone")
 	p.material_override = MeshLib._mat(col, 0.7)
 	add_child(p)
 	p.global_position = pos
@@ -257,6 +358,9 @@ func _burst(pos: Vector3, col: Color, n: int) -> void:
 	get_tree().create_timer(1.2).timeout.connect(p.queue_free)
 
 func _process(dt: float) -> void:
+	if _turn_hint != null:
+		var vs := get_viewport().get_visible_rect().size
+		_turn_hint.visible = vs.y > vs.x * 1.1
 	if mode != "play" or hero == null:
 		return
 	var cv := Ctl.get_cam()
@@ -264,6 +368,13 @@ func _process(dt: float) -> void:
 	cam_pitch = clampf(cam_pitch + cv.y * dt * 1.4 - Ctl.cam_delta.y * 0.004, -1.2, 0.15)
 	Ctl.cam_delta = Vector2.ZERO
 	_update_play_cam(minf(1.0, dt * 8.0))
+	if switch_t > 0.0:
+		var before := ceili(switch_t)
+		switch_t -= dt
+		if switch_t <= 0.0:
+			_end_switch()
+		elif ceili(switch_t) != before:
+			play_ui.queue_redraw()
 	if _restart_t > 0.0:
 		_restart_t -= dt
 		if _restart_t <= 0.0:
