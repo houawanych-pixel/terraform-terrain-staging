@@ -38,8 +38,6 @@ func _ready() -> void:
 	cam.far = 300
 	add_child(cam)
 	cam.make_current()
-	if not headless:
-		await _make_icons()
 	editor = preload("res://scripts/editor.gd").new()
 	editor.main = self
 	editor.stage = stage
@@ -68,6 +66,8 @@ func _ready() -> void:
 	_turn_hint.add_theme_stylebox_override("normal", hb)
 	_turn_hint.visible = false
 	hint_layer.add_child(_turn_hint)
+	if not headless:
+		_make_icons()      # runs in the background; buttons get their pictures as they are ready
 	var special := args.has("--selftest") or args.has("--shots")
 	if special or not stage.load_file(editor.SAVE_PATH):
 		Demo.build(stage)
@@ -153,6 +153,7 @@ func _make_icons() -> void:
 		var img := vp.get_texture().get_image()
 		if img != null:
 			icons[p] = ImageTexture.create_from_image(img)
+			editor.icon_ready(p)
 		n.free()
 	vp.queue_free()
 

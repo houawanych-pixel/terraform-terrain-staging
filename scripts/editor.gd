@@ -39,6 +39,8 @@ var _parts_panel: PanelContainer
 var _size_panel: PanelContainer
 var _size_lbl: Label
 var _count_lbl: Label
+var _part_btns := {}
+var _pal_btns := {}
 var _arrow_btns := []
 var _arrows := []
 var _ghost: Node3D
@@ -319,6 +321,7 @@ func _build_ui() -> void:
 			if Parts.DEFS[p]["cat"] == cat:
 				var b := _btn(Parts.label(p), _pick_part.bind(p), row, Vector2(124, 104))
 				b.icon = main.icons.get(p)
+				_part_btns[p] = b
 				b.custom_minimum_size = Vector2(116, 96)
 				b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 				b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
@@ -329,6 +332,7 @@ func _build_ui() -> void:
 func _refresh_palette() -> void:
 	for c in _pal_box.get_children():
 		c.queue_free()
+	_pal_btns.clear()
 	for p in palette:
 		var b := Button.new()
 		b.custom_minimum_size = Vector2(64, 64)
@@ -344,6 +348,15 @@ func _refresh_palette() -> void:
 			b.add_theme_font_size_override("font_size", 13)
 		b.pressed.connect(_pick_part.bind(p))
 		_pal_box.add_child(b)
+		_pal_btns[p] = b
+
+func icon_ready(p: String) -> void:
+	if _part_btns.has(p):
+		_part_btns[p].icon = main.icons[p]
+	if _pal_btns.has(p):
+		_pal_btns[p].text = ""
+		_pal_btns[p].icon = main.icons[p]
+		_pal_btns[p].expand_icon = true
 
 func _toggle_parts() -> void:
 	_parts_panel.visible = not _parts_panel.visible

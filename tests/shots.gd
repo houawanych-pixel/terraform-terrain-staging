@@ -47,7 +47,11 @@ func run(m: Node3D) -> void:
 	DirAccess.make_dir_recursive_absolute(out)
 	var ed = main.editor
 	var st = main.stage
-	await wait(6)
+	for i in 200:
+		if main.icons.size() >= Parts.ORDER.size():
+			break
+		await wait(1)
+	await wait(3)
 	print("icons made: ", main.icons.size())
 	ed.focus = Vector3(24, 1, 17)
 	ed.yaw = 0.5
