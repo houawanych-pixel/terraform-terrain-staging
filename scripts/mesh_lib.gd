@@ -107,6 +107,52 @@ static func _px(kind: String, face: int, u: float, v: float, polys: Array) -> Co
 			c = Color(0.85, 0.3, 0.2)
 		elif rr < 0.2:
 			c = Color(0.03, 0.03, 0.04)
+	elif kind.begins_with("toggle_") or kind.begins_with("tblock_"):
+		var tc: Color = Parts.TOGGLE_COL[kind.get_slice("_", 1)]
+		c = tc * (0.9 + 0.15 * n)
+		c = c * lerpf(0.5, 1.0, smoothstep(0.0, 0.08, edge))
+		var tr := Vector2(u - 0.5, v - 0.5).length()
+		if kind.begins_with("toggle_"):
+			if absf(tr - 0.3) < 0.05 or tr < 0.12:
+				c = Color(1, 1, 1)
+		elif absf(edge - 0.16) < 0.03:
+			c = tc.lightened(0.45)
+	elif kind == "falling":
+		c = Parts.DEFS["falling"]["col"] * (0.9 + 0.15 * n)
+		c = c * lerpf(0.55, 1.0, smoothstep(0.0, 0.08, edge))
+		# three dots, like a block holding its breath
+		for dx in [0.28, 0.5, 0.72]:
+			if Vector2(u - dx, v - 0.5).length() < 0.075:
+				c = Color(0.45, 0.25, 0.08)
+		if absf(edge - 0.15) < 0.02:
+			c = Color(1.0, 0.9, 0.6)
+	elif kind == "spikes":
+		c = Parts.DEFS["spikes"]["col"] * (0.85 + 0.2 * n)
+		var su := fposmod(u * 3.0, 1.0)
+		var sv := fposmod(v * 3.0, 1.0)
+		if sv > absf(su - 0.5) * 2.0 + 0.12:
+			c = Color(0.92, 0.94, 0.98) * (0.75 + 0.25 * (1.0 - absf(su - 0.5) * 2.0))
+	elif kind == "bouncer":
+		c = Parts.DEFS["bouncer"]["col"] * (0.9 + 0.15 * n)
+		c = c * lerpf(0.55, 1.0, smoothstep(0.0, 0.08, edge))
+		var br := Vector2(u - 0.5, v - 0.5).length()
+		if fposmod(br * 7.0, 1.0) < 0.3 and br < 0.4:
+			c = Color(1, 1, 1)
+	elif kind == "conveyor":
+		c = Parts.DEFS["conveyor"]["col"] * (0.9 + 0.2 * n)
+		var ev := minf(v, 1.0 - v)
+		c = c * lerpf(0.6, 1.0, smoothstep(0.0, 0.08, ev))
+		var cu := fposmod(u * 2.0 + absf(v - 0.5) * 1.1, 1.0)     # arrows point to +X and repeat, so the belt can scroll
+		if cu > 0.7 and ev > 0.12:
+			c = Color(1.0, 0.8, 0.2)
+	elif kind == "burner":
+		c = Parts.DEFS["burner"]["col"] * (0.9 + 0.2 * n)
+		c = c * lerpf(0.55, 1.0, smoothstep(0.0, 0.08, edge))
+		var rr2 := Vector2(u - 0.5, v - 0.5).length()
+		if rr2 < 0.14:
+			c = Color(1.0, 0.6, 0.1)
+		elif rr2 < 0.24:
+			c = Color(0.08, 0.06, 0.06)
 	elif kind.begins_with("door_"):
 		var col: Color = Parts.SUIT_COL[kind.substr(5)]
 		c = col.darkened(0.25) * (0.92 + 0.12 * n)
@@ -249,6 +295,10 @@ static func vis_kind(part: String, data: Dictionary = {}, covered := false) -> S
 			return "ice"
 		"door":
 			return "door_" + String(data.get("c", "heart"))
+		"toggle":
+			return "toggle_red"
+		"tblock":
+			return "tblock_" + String(data.get("c", "red"))
 	return part
 
 ## Flat shape cut from an outline and given a little thickness (keys, rift stars).
@@ -358,6 +408,18 @@ static func coin_node() -> Node3D:
 static func prop(part: String, variant := "") -> Node3D:
 	var n := Node3D.new()
 	match part:
+		"cloud":
+			var cm := _mat(Color(0.97, 0.98, 1.0), 0.9)
+			for q in [Vector3(-0.24, 0.33, -0.22), Vector3(0.25, 0.34, -0.2), Vector3(-0.2, 0.34, 0.24), Vector3(0.22, 0.33, 0.23), Vector3(0, 0.37, 0)]:
+				n.add_child(_mi(_ball(1.0), cm, q, Vector3.ZERO, Vector3(0.36, 0.16, 0.36)))
+		"hidden":
+			var hb := _mi(line_box(), unlit(Color(1, 1, 1, 0.7)), Vector3(-0.46, -0.46, -0.46), Vector3.ZERO, Vector3.ONE * 0.92)
+			n.add_child(hb)
+			n.add_child(_mi(lathe([Vector2(0, -0.12), Vector2(0.12, 0), Vector2(0, 0.12)], 4, false), unlit(Color(1, 1, 1, 0.5))))
+		"tghost":
+			var gc: Color = Parts.TOGGLE_COL.get(variant, Parts.TOGGLE_COL["red"])
+			n.add_child(_mi(line_box(), unlit(gc.lightened(0.2)), Vector3(-0.47, -0.47, -0.47), Vector3.ZERO, Vector3.ONE * 0.94))
+			n.add_child(_mi(lathe([Vector2(0, -0.2), Vector2(0.2, 0), Vector2(0, 0.2)], 4, false), unlit(Color(gc.r, gc.g, gc.b, 0.35))))
 		"grow", "ember", "frost":
 			# a sealed canister with a symbol on it: arrow = grow, flame = ember, snowflake = frost
 			var cc: Color = {"grow": Color(0.25, 0.85, 0.4), "ember": Color(1.0, 0.45, 0.1), "frost": Color(0.35, 0.8, 1.0)}[part]

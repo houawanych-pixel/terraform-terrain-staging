@@ -15,7 +15,7 @@ var active := true
 var tool := "build"
 var part := "ground"
 var turn := 0
-var variant := {"box": "coin", "door": "heart", "key": "heart", "rift": "A"}
+var variant := {"tblock": "red", "box": "coin", "door": "heart", "key": "heart", "rift": "A"}
 var layer := 1
 var depth := 13
 var view := 0
@@ -40,6 +40,8 @@ var _size_panel: PanelContainer
 var _size_lbl: Label
 var _count_lbl: Label
 var _part_btns := {}
+var _cat_btns := {}
+var _cat_boxes := {}
 var _pal_btns := {}
 var _arrow_btns := []
 var _arrows := []
@@ -314,23 +316,26 @@ func _build_ui() -> void:
 	_panels.append(_parts_panel)
 	var pv := VBoxContainer.new()
 	_parts_panel.add_child(pv)
+	var tabs := HBoxContainer.new()
+	pv.add_child(tabs)
 	for cat in Parts.CATS:
-		var l := Label.new()
-		l.text = cat
-		l.add_theme_color_override("font_color", Color(0.4, 1.0, 1.0))
-		pv.add_child(l)
-		var row := HBoxContainer.new()
-		pv.add_child(row)
+		var tb := _btn(cat, _show_cat.bind(cat), tabs, Vector2(150, 48))
+		tb.toggle_mode = true
+		_cat_btns[cat] = tb
+		var flow := HFlowContainer.new()
+		flow.custom_minimum_size = Vector2(760, 330)
+		pv.add_child(flow)
+		_cat_boxes[cat] = flow
 		for p in Parts.ORDER:
 			if Parts.DEFS[p]["cat"] == cat:
-				var b := _btn(Parts.label(p), _pick_part.bind(p), row, Vector2(124, 104))
+				var b := _btn(Parts.label(p), _pick_part.bind(p), flow, Vector2(122, 104))
 				b.icon = main.icons.get(p)
 				_part_btns[p] = b
-				b.custom_minimum_size = Vector2(116, 96)
 				b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 				b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 				b.expand_icon = true
 				b.add_theme_font_size_override("font_size", 14)
+	_show_cat("Terrain")
 	_parts_panel.visible = false
 
 func _refresh_palette() -> void:
@@ -361,6 +366,11 @@ func icon_ready(p: String) -> void:
 		_pal_btns[p].text = ""
 		_pal_btns[p].icon = main.icons[p]
 		_pal_btns[p].expand_icon = true
+
+func _show_cat(cat: String) -> void:
+	for k in _cat_boxes:
+		_cat_boxes[k].visible = k == cat
+		_cat_btns[k].button_pressed = k == cat
 
 func _toggle_parts() -> void:
 	_parts_panel.visible = not _parts_panel.visible

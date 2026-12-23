@@ -230,8 +230,27 @@ func _physics_process(dt: float) -> void:
 	vy -= g * dt
 	vy = maxf(vy, -30.0)
 	var rising := vy > 0.0
-	velocity = Vector3(hv.x, vy, hv.z)
+	# conveyor belts carry the hero along
+	var belt := Vector3.ZERO
+	if on_floor and below == "conveyor":
+		belt = Vector3(stage.DIRS[int(stage.grid[_cell_below()].get("r", 0)) % 4]) * 3.0
+	# cloud blocks only count when coming down onto them
+	collision_mask = 3 if (vy <= 0.01 and not stage.cloud_overlap(global_position, height())) else 1
+	velocity = Vector3(hv.x, vy, hv.z) + belt
 	move_and_slide()
+	velocity -= belt
+	if rising:
+		var hc: Vector3i = stage.cell_of(global_position + Vector3(0, height() + 0.06, 0))
+		if stage.part_at(hc) == "hidden" and global_position.y + height() < hc.y + 0.35:
+			stage.reveal_hidden(hc)
+			velocity.y = -1.0
+	for i in get_slide_collision_count():
+		var sc := get_slide_collision(i)
+		var tc: Vector3i = stage.cell_of(sc.get_position() - sc.get_normal() * 0.1)
+		var tp: String = stage.part_at(tc)
+		if tp != "" and Parts.DEFS[tp].get("hurts", false):
+			hurt(stage.center(tc))
+			break
 
 	if rising and is_on_ceiling():
 		for i in get_slide_collision_count():
@@ -240,7 +259,14 @@ func _physics_process(dt: float) -> void:
 				stage.hit_from_below(stage.cell_of(col.get_position() + Vector3(0, 0.1, 0)), power > 0)
 				break
 		velocity.y = minf(velocity.y, -1.0)
-	if is_on_floor():
+	if is_on_floor() and stage.part_at(_cell_below()) == "bouncer" and not dead:
+		pounding = false
+		velocity.y = 17.5 if Ctl.held["jump"] else 11.0
+		_jump_cut = false
+		twirl_air_ready = true
+		_coyote = 0.0
+		sfx("jump")
+	elif is_on_floor():
 		if pounding:
 			var c := _cell_below()
 			if stage.pound(c, power > 0):

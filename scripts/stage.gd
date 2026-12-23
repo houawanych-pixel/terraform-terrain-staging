@@ -4,6 +4,7 @@ extends Node3D
 const MeshLib = preload("res://scripts/mesh_lib.gd")
 const SIZE := Vector3i(48, 16, 32)
 const VIS := ["ground", "dirt", "slope", "gslope_lo", "gslope_hi", "stone", "brick", "box", "box_used", "ice", "powblock", "cannon",
+	"toggle_red", "toggle_blue", "tblock_red", "tblock_blue", "falling", "spikes", "bouncer", "conveyor", "burner",
 	"door_heart", "door_spade", "door_diamond", "door_club"]
 const DIRS := [Vector3i(1, 0, 0), Vector3i(0, 0, 1), Vector3i(-1, 0, 0), Vector3i(0, 0, -1)]
 
@@ -11,6 +12,11 @@ signal fx(kind: String, pos: Vector3)
 signal box_item(kind: String, cell: Vector3i)
 signal coin_freed(cell: Vector3i)
 signal power(cell: Vector3i)
+signal toggled
+
+const PLAY_PROPS := ["fcoin", "cannon", "cloud", "tghost"]     # props that stay on screen while playing
+var toggle_on := false     # false: red switch blocks are solid, true: blue ones are
+var _flip_frame := -100
 
 var cells := {}        # the design: Vector3i -> {"p": part, "r": turn, "c": box item}
 var grid := {}         # what is live right now (the design, or a play copy)
@@ -48,8 +54,10 @@ func _ready() -> void:
 		add_child(mmi)
 		_mm[p] = mmi
 
-func _process(_dt: float) -> void:
+func _process(dt: float) -> void:
 	flush()
+	var belt: StandardMaterial3D = MeshLib.block_mat("conveyor", 0)
+	belt.uv1_offset.x = fposmod(belt.uv1_offset.x - dt * 1.5, 1.0)
 
 func _physics_process(_dt: float) -> void:
 	flush()
@@ -103,7 +111,7 @@ func _update_prop(c: Vector3i) -> void:
 	var p: String = d["p"]
 	if Parts.solid(p) and not p in ["fcoin", "cannon"]:
 		return
-	if playing and not p in ["fcoin", "cannon"]:
+	if playing and not p in PLAY_PROPS:
 		return
 	var n := MeshLib.prop(p, String(d.get("c", "")))
 	n.position = center(c)
@@ -139,6 +147,9 @@ func _rebuild_visuals() -> void:
 				buried = false
 				break
 		if buried:
+			continue
+		if p == "toggle":
+			lists["toggle_blue" if toggle_on else "toggle_red"].append(c)
 			continue
 		var v: String = MeshLib.ramp_kind(p, d) if Parts.wedge(p) else MeshLib.vis_kind(p, d, solid_at(c + Vector3i.UP))
 		lists[v].append(c)
@@ -189,6 +200,24 @@ func _rebuild_row(k: Vector2i) -> void:
 		cs2.position = Vector3(x0 + n * 0.5, k.x + 0.5, k.y + 0.5)
 		body.add_child(cs2)
 		count += 1
+	# cloud blocks: a thin top slab on its own layer, so the hero can jump up through it
+	var clouds: StaticBody3D = null
+	for cx in SIZE.x:
+		if part_at(Vector3i(cx, k.x, k.y)) == "cloud":
+			if clouds == null:
+				clouds = StaticBody3D.new()
+				clouds.collision_layer = 2
+				clouds.collision_mask = 0
+				body.add_child(clouds)
+			if not _box_shape.has(-1):
+				var cb := BoxShape3D.new()
+				cb.size = Vector3(1, 0.3, 1)
+				_box_shape[-1] = cb
+			var ccs := CollisionShape3D.new()
+			ccs.shape = _box_shape[-1]
+			ccs.position = Vector3(cx + 0.5, k.x + 0.85, k.y + 0.5)
+			clouds.add_child(ccs)
+			count += 1
 	if count == 0:
 		body.free()
 		return
@@ -237,6 +266,8 @@ func floor_below(p: Vector3) -> float:
 	c.y = mini(c.y, SIZE.y - 1)
 	while c.y >= 0:
 		var part := part_at(c)
+		if part == "cloud" and p.y >= c.y + 0.9:
+			return c.y + 1.0
 		if Parts.solid(part):
 			if Parts.wedge(part):
 				var r: int = grid[c].get("r", 0)
@@ -252,13 +283,57 @@ func floor_below(p: Vector3) -> float:
 
 # ---------- play ----------
 
+## True when a body standing at pos (feet) with this height is inside a cloud block's slab.
+func cloud_overlap(pos: Vector3, h: float) -> bool:
+	for dx in [-0.3, 0.3]:
+		for dz in [-0.3, 0.3]:
+			for y in range(floori(pos.y), floori(pos.y + h) + 1):
+				var c := Vector3i(floori(pos.x + dx), y, floori(pos.z + dz))
+				if part_at(c) == "cloud" and pos.y + 0.02 < c.y + 1.0 and pos.y + h > c.y + 0.7:
+					return true
+	return false
+
+## Something to stand on: a solid block or the top of a cloud block.
+func walkable(c: Vector3i) -> bool:
+	var p := part_at(c)
+	return Parts.solid(p) or p == "cloud"
+
+## On/off switch: red and blue switch blocks trade places.
+func flip() -> void:
+	if Engine.get_physics_frames() - _flip_frame < 15:
+		return
+	_flip_frame = Engine.get_physics_frames()
+	toggle_on = not toggle_on
+	for c in grid.keys():
+		var d: Dictionary = grid[c]
+		if d["p"] == "tblock" or d["p"] == "tghost":
+			var solid_now: bool = (d.get("c", "red") == "blue") == toggle_on
+			var want := "tblock" if solid_now else "tghost"
+			if d["p"] != want:
+				set_cell(c, {"p": want, "r": 0, "c": d.get("c", "red")})
+	_dirty_vis = true
+	fx.emit("spark", Vector3.ZERO)
+	toggled.emit()
+
+## A hidden block appears when hit from below, and gives a coin.
+func reveal_hidden(c: Vector3i) -> void:
+	set_cell(c, {"p": "box", "r": 0, "c": "coin", "used": true})
+	fx.emit("bump", center(c))
+	box_item.emit("coin", c)
+
 func begin_play() -> void:
 	playing = true
+	toggle_on = false
+	_flip_frame = -100
 	grid = cells.duplicate(true)
+	for c in grid.keys():
+		if grid[c]["p"] == "tblock" and grid[c].get("c", "red") == "blue":
+			grid[c] = {"p": "tghost", "r": 0, "c": "blue"}
 	_refresh_all()
 
 func end_play() -> void:
 	playing = false
+	toggle_on = false
 	grid = cells
 	_refresh_all()
 
@@ -286,6 +361,10 @@ func hit_from_below(c: Vector3i, big: bool) -> void:
 		open_box(c)
 	elif p == "powblock":
 		use_power(c)
+	elif p == "toggle":
+		flip()
+	else:
+		fx.emit("bump", center(c))
 
 func use_power(c: Vector3i) -> void:
 	set_cell(c, null)
@@ -332,10 +411,15 @@ func pound(c: Vector3i, big: bool) -> bool:
 		open_box(c)
 	elif p == "powblock":
 		use_power(c)
+	elif p == "toggle":
+		flip()
 	return false
 
 func melt(c: Vector3i) -> bool:
 	var p := part_at(c)
+	if p == "toggle":
+		flip()
+		return true
 	if p == "" or not Parts.DEFS[p].get("melts", false):
 		return false
 	set_cell(c, null)

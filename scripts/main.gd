@@ -21,6 +21,10 @@ var switch_t := 0.0
 var _sw_bricks := []
 var _sw_coins := []
 var _cannons := []
+var play_t := 0.0
+var _fall := {}          # falling blocks: cell -> seconds stood on
+var _respawn := []       # [seconds left, cell]
+var _burners := []       # [cell, flame node]
 var _boss_shown := -1.0
 var _turn_hint: Label
 var _restart_t := -1.0
@@ -36,6 +40,7 @@ func _ready() -> void:
 	stage.box_item.connect(_on_box_item)
 	stage.coin_freed.connect(func(c): _spawn_pickup("coin", stage.center(c)))
 	stage.power.connect(_on_power)
+	stage.toggled.connect(_on_toggled)
 	cam = Camera3D.new()
 	cam.far = 300
 	add_child(cam)
@@ -174,6 +179,10 @@ func start_play() -> void:
 	Ctl.clear()
 	stage.begin_play()
 	_cannons.clear()
+	play_t = 0.0
+	_fall.clear()
+	_respawn.clear()
+	_burners.clear()
 	actors = Node3D.new()
 	add_child(actors)
 	enemies = Node3D.new()
@@ -195,6 +204,12 @@ func start_play() -> void:
 		var p: String = stage.grid[c]["p"]
 		if p in ["coin", "grow", "ember", "frost", "goal", "key", "rift", "pswitch"]:
 			_spawn_pickup(p, stage.center(c), 0.0, String(stage.grid[c].get("c", "")))
+		elif p == "burner":
+			var fl := MeshLib._mi(MeshLib.lathe([Vector2(0, 0), Vector2(0.24, 0.12), Vector2(0.3, 0.5), Vector2(0.2, 1.3), Vector2(0, 2.0)], 8), MeshLib._mat(Color(1.0, 0.5, 0.1, 0.85), 0.5, 2.5))
+			actors.add_child(fl)
+			fl.global_position = Vector3(c.x + 0.5, c.y + 1.0, c.z + 0.5)
+			fl.visible = false
+			_burners.append([c, fl])
 		elif p == "cannon":
 			_cannons.append({"cell": c, "t": 1.0 + fmod(c.x * 0.37 + c.z * 0.61, 2.0)})
 		elif Parts.DEFS[p].get("enemy", false):
@@ -237,6 +252,60 @@ func _fire_cannons(dt: float) -> void:
 		actors.add_child(b)
 		b.global_position = stage.center(c) + Vector3(d) * 0.8
 		_burst(b.global_position, Color(0.8, 0.8, 0.8), 5)
+
+func burner_on() -> bool:
+	return fmod(play_t, 3.0) >= 1.5
+
+func _physics_process(dt: float) -> void:
+	if mode != "play" or hero == null or actors == null:
+		return
+	play_t += dt
+	# falling blocks drop a moment after the hero stands on them and come back later
+	if hero.is_on_floor() and not hero.dead:
+		var c: Vector3i = hero._cell_below()
+		if stage.part_at(c) == "falling":
+			_fall[c] = float(_fall.get(c, 0.0)) + dt
+			if _fall[c] >= 0.45:
+				_fall.erase(c)
+				stage.set_cell(c, null)
+				_respawn.append([4.0, c])
+				if not headless:
+					var fb := MeshLib._mi(MeshLib.block_mesh("falling"), null)
+					actors.add_child(fb)
+					fb.global_position = stage.center(c)
+					var tw := fb.create_tween()
+					tw.tween_property(fb, "global_position:y", c.y - 14.0, 1.1).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+					tw.tween_callback(fb.queue_free)
+	for i in range(_respawn.size() - 1, -1, -1):
+		_respawn[i][0] -= dt
+		if _respawn[i][0] <= 0.0:
+			var rc: Vector3i = _respawn[i][1]
+			if stage.part_at(rc) == "" and not _hero_in_cell(rc):
+				stage.set_cell(rc, {"p": "falling", "r": 0})
+				_respawn.remove_at(i)
+	# burners
+	var on := burner_on()
+	for b in _burners:
+		var bc: Vector3i = b[0]
+		var live: bool = on and stage.part_at(bc) == "burner"
+		b[1].visible = live or (stage.part_at(bc) == "burner" and fmod(play_t, 3.0) > 1.1 and fmod(play_t, 0.12) > 0.06)
+		b[1].scale = Vector3.ONE if live else Vector3(0.4, 0.15, 0.4)
+		if live and not hero.dead:
+			var hp := hero.global_position
+			if absf(hp.x - bc.x - 0.5) < 0.72 and absf(hp.z - bc.z - 0.5) < 0.72 and hp.y < bc.y + 3.0 and hp.y + hero.height() > bc.y + 1.0:
+				hero.hurt(stage.center(bc))
+
+## Switch blocks that turn solid around the hero lift him on top instead of trapping him.
+func _on_toggled() -> void:
+	if hero == null:
+		return
+	for i in 4:
+		var c: Vector3i = stage.cell_of(hero.global_position + Vector3(0, 0.4, 0))
+		if stage.part_at(c) == "tblock":
+			hero.global_position.y = c.y + 1.02
+		else:
+			break
+	_burst(hero.global_position + Vector3(0, 1.0, 0), Parts.TOGGLE_COL["blue" if stage.toggle_on else "red"], 10)
 
 ## The nearest living boss within sight, for the health bar.
 func boss_near() -> Node3D:

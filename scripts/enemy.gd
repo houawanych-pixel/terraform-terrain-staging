@@ -53,12 +53,15 @@ func _physics_process(dt: float) -> void:
 			var d: Vector3 = DIRS[turn]
 			var ahead := p + d * 0.5
 			var wall: bool = stage.solid_at(stage.cell_of(ahead + Vector3(0, 0.4, 0)))
-			var gap: bool = not stage.solid_at(stage.cell_of(ahead + Vector3(0, -0.4, 0)))
+			var gap: bool = not stage.walkable(stage.cell_of(ahead + Vector3(0, -0.4, 0)))
 			var edge: bool = not stage.in_bounds(stage.cell_of(ahead))
 			if wall or gap or edge:
 				turn = (turn + 2) % 4
 			else:
 				p += d * float(props()["speed"]) * dt
+	var under: Vector3i = stage.cell_of(p + Vector3(0, -0.4, 0))
+	if vy == 0.0 and stage.part_at(under) == "conveyor":
+		p += DIRS[int(stage.grid[under].get("r", 0)) % 4] * 3.0 * dt
 	global_position = p
 	if frozen_t <= 0.0 and down_t <= 0.0:
 		_vis.rotation.y = lerp_angle(_vis.rotation.y, -turn * PI / 2, minf(1.0, 10.0 * dt))

@@ -32,6 +32,10 @@ func _physics_process(dt: float) -> void:
 	var np := global_position + vel * dt
 	var c: Vector3i = stage.cell_of(np)
 	if stage.solid_at(c):
+		if stage.part_at(c) == "toggle":
+			stage.flip()
+			_pop()
+			return
 		if kind == "ember" and stage.melt(c):
 			queue_free()
 			return

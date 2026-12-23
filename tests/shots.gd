@@ -252,6 +252,18 @@ func run(m: Node3D) -> void:
 	Ctl.release("fire")
 	await pwait(24)
 	await snap("17_frost_scrapbot")
+	h.global_position = Vector3(8.5, 1.05, 27.5)
+	h.facing = 0.0
+	main.cam_yaw = -PI / 2
+	main.cam_pitch = -0.5
+	main.cam_dist = 11.0
+	await pwait(30)
+	await snap("18_new_blocks")
+	st.flip()
+	h.global_position = Vector3(22.5, 2.5, 27.5)
+	await pwait(45)
+	await snap("19_blocks_far")
+	main.cam_pitch = -0.28
 	main.cam_dist = 9.5
 	h.set_power(2)
 	h.global_position = Vector3(38.5, 7.05, 17.5)

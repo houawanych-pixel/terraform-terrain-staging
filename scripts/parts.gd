@@ -2,6 +2,7 @@ extends Node
 ## Every part you can place in a stage. One place to add new ones.
 
 const ORDER := ["ground", "slope", "gslope", "stone", "brick", "box", "ice", "powblock",
+	"toggle", "tblock", "hidden", "cloud", "falling", "spikes", "bouncer", "conveyor", "burner",
 	"coin", "fcoin", "grow", "ember", "frost", "key",
 	"grub", "bramble", "scrapbot", "ironcap", "boss",
 	"start", "goal", "rift", "door", "pswitch", "cannon"]
@@ -12,7 +13,8 @@ const SUIT_COL := {"heart": Color(0.88, 0.16, 0.22), "spade": Color(0.30, 0.25, 
 const RIFTS := ["A", "B", "C", "D"]
 const RIFT_COL := {"A": Color(0.2, 0.9, 1.0), "B": Color(1.0, 0.3, 0.85), "C": Color(0.6, 1.0, 0.25), "D": Color(1.0, 0.6, 0.15)}
 ## Parts that come in kinds; the Turn button steps through them.
-const VARIANTS := {"box": ["coin", "grow", "ember", "frost"], "door": SUITS, "key": SUITS, "rift": RIFTS}
+const TOGGLE_COL := {"red": Color(0.86, 0.2, 0.22), "blue": Color(0.2, 0.42, 0.9)}
+const VARIANTS := {"tblock": ["red", "blue"], "box": ["coin", "grow", "ember", "frost"], "door": SUITS, "key": SUITS, "rift": RIFTS}
 const LIMIT_TOTAL := 3000
 const LIMIT_ENEMIES := 60
 
@@ -29,6 +31,16 @@ const DEFS := {
 	"ice": {"name": "Ice block", "cat": "Terrain", "solid": true, "col": Color(0.45, 0.74, 0.98),
 		"icy": true, "melts": true, "clear": true},
 	"powblock": {"name": "Power block", "cat": "Terrain", "solid": true, "col": Color(0.36, 0.20, 0.62)},
+	"toggle": {"name": "On/off switch", "cat": "Terrain", "solid": true, "col": Color(0.86, 0.2, 0.22), "note": "hit it to swap red and blue blocks"},
+	"tblock": {"name": "Switch block", "cat": "Terrain", "solid": true, "col": Color(0.86, 0.2, 0.22), "note": "red is solid first, blue after the switch"},
+	"tghost": {"name": "Switch block (off)", "cat": "", "clear": true},
+	"hidden": {"name": "Hidden block", "cat": "Terrain", "note": "shows up when hit from below"},
+	"cloud": {"name": "Cloud block", "cat": "Terrain", "note": "jump up through it, stand on top"},
+	"falling": {"name": "Falling block", "cat": "Terrain", "solid": true, "col": Color(0.93, 0.66, 0.18), "note": "drops soon after you stand on it"},
+	"spikes": {"name": "Spike block", "cat": "Terrain", "solid": true, "col": Color(0.42, 0.44, 0.5), "hurts": true},
+	"bouncer": {"name": "Bounce block", "cat": "Terrain", "solid": true, "col": Color(0.93, 0.4, 0.66), "note": "hold Jump to bounce higher"},
+	"conveyor": {"name": "Conveyor", "cat": "Terrain", "solid": true, "col": Color(0.2, 0.21, 0.26), "note": "Turn sets which way it runs"},
+	"burner": {"name": "Burner", "cat": "Terrain", "solid": true, "col": Color(0.36, 0.2, 0.2), "note": "flame comes and goes"},
 	"coin": {"name": "Coin", "cat": "Items"},
 	"fcoin": {"name": "Frozen coin", "cat": "Items", "solid": true, "col": Color(0.45, 0.74, 0.98),
 		"icy": true, "melts": true, "clear": true},
@@ -68,6 +80,8 @@ func label(p: String) -> String:
 	return DEFS[p]["name"]
 
 func variant_label(v: String) -> String:
+	if v == "red" or v == "blue":
+		return v
 	if RIFTS.has(v):
 		return "pair " + v
 	if DEFS.has(v):
