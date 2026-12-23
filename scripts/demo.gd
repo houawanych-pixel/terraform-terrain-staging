@@ -1,0 +1,59 @@
+extends RefCounted
+## "Meadow Climb": the sample stage that loads the first time. An original layout.
+
+static func _fill(st: Node3D, a: Vector3i, b: Vector3i, part: String, extra := {}) -> void:
+	for x in range(a.x, b.x + 1):
+		for y in range(a.y, b.y + 1):
+			for z in range(a.z, b.z + 1):
+				var d := {"p": part, "r": 0}
+				d.merge(extra, true)
+				st.set_cell(Vector3i(x, y, z), d)
+
+static func flat(st: Node3D) -> void:
+	st.clear_all()
+	_fill(st, Vector3i(2, 0, 4), Vector3i(25, 0, 21), "ground")
+	st.set_cell(Vector3i(4, 1, 12), {"p": "start", "r": 0})
+	st.set_cell(Vector3i(22, 1, 12), {"p": "goal", "r": 0})
+	st.flush()
+
+static func build(st: Node3D) -> void:
+	st.clear_all()
+	_fill(st, Vector3i(2, 0, 4), Vector3i(45, 0, 23), "ground")
+	st.set_cell(Vector3i(4, 1, 13), {"p": "start", "r": 0})
+	for x in range(7, 11):
+		st.set_cell(Vector3i(x, 1, 13), {"p": "coin", "r": 0})
+	st.set_cell(Vector3i(12, 1, 10), {"p": "grub", "r": 1})
+	st.set_cell(Vector3i(9, 4, 9), {"p": "brick", "r": 0})
+	st.set_cell(Vector3i(10, 4, 9), {"p": "box", "r": 0, "c": "coin"})
+	st.set_cell(Vector3i(11, 4, 9), {"p": "brick", "r": 0})
+	st.set_cell(Vector3i(12, 4, 9), {"p": "box", "r": 0, "c": "grow"})
+	# two-step hill with ramps
+	_fill(st, Vector3i(15, 1, 8), Vector3i(22, 1, 18), "ground")
+	_fill(st, Vector3i(14, 1, 11), Vector3i(14, 1, 14), "slope")
+	_fill(st, Vector3i(18, 2, 10), Vector3i(22, 2, 16), "ground")
+	_fill(st, Vector3i(17, 2, 12), Vector3i(17, 2, 13), "slope")
+	st.set_cell(Vector3i(16, 2, 17), {"p": "bramble", "r": 0})
+	for z in range(11, 16):
+		st.set_cell(Vector3i(20, 3, z), {"p": "coin", "r": 0})
+	_fill(st, Vector3i(21, 3, 10), Vector3i(22, 3, 11), "brick")
+	st.set_cell(Vector3i(22, 4, 10), {"p": "coin", "r": 0})
+	# ice pond with frozen coins
+	_fill(st, Vector3i(25, 0, 6), Vector3i(31, 0, 12), "ice")
+	st.set_cell(Vector3i(26, 1, 8), {"p": "fcoin", "r": 0})
+	st.set_cell(Vector3i(28, 1, 10), {"p": "fcoin", "r": 0})
+	st.set_cell(Vector3i(30, 1, 7), {"p": "fcoin", "r": 0})
+	_fill(st, Vector3i(28, 1, 12), Vector3i(29, 2, 12), "ice")
+	st.set_cell(Vector3i(25, 4, 15), {"p": "box", "r": 0, "c": "ember"})
+	st.set_cell(Vector3i(27, 1, 17), {"p": "grub", "r": 0})
+	st.set_cell(Vector3i(31, 1, 19), {"p": "bramble", "r": 0})
+	# tower: wall-jump between the pillars, or take the stairs
+	_fill(st, Vector3i(34, 1, 14), Vector3i(34, 6, 15), "stone")
+	_fill(st, Vector3i(37, 1, 14), Vector3i(37, 6, 15), "stone")
+	_fill(st, Vector3i(34, 6, 16), Vector3i(39, 6, 18), "stone")
+	for i in 5:
+		_fill(st, Vector3i(44 - i, 1, 16), Vector3i(44 - i, 1 + i, 18), "stone")
+	_fill(st, Vector3i(39, 1, 16), Vector3i(39, 5, 18), "stone")
+	for i in 3:
+		st.set_cell(Vector3i(35, 2 + i * 2, 14), {"p": "coin", "r": 0})
+	st.set_cell(Vector3i(36, 7, 17), {"p": "goal", "r": 0})
+	st.flush()

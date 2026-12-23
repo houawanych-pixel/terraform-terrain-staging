@@ -1,0 +1,871 @@
+extends Node
+## Stage editor: parts bar on top, tools on the sides, build straight into the 3D stage.
+
+const MeshLib = preload("res://scripts/mesh_lib.gd")
+const Demo = preload("res://scripts/demo.gd")
+const SAVE_PATH := "user://stages/stage1.json"
+const AXIS_COL := [Color(0.93, 0.26, 0.26), Color(0.3, 0.8, 0.3), Color(0.25, 0.5, 0.98)]
+const AXIS_NAME := ["X", "Y", "Z"]
+const VIEW_NAME := ["Angled", "Top", "Side"]
+
+var main: Node3D
+var stage: Node3D
+var cam: Camera3D
+var active := true
+var tool := "build"
+var part := "ground"
+var turn := 0
+var box_item := "coin"
+var layer := 1
+var depth := 13
+var view := 0
+var focus := Vector3(13, 1, 13)
+var yaw := 0.55
+var pitch := -0.72
+var dist := 24.0
+var palette := ["ground", "slope", "stone", "brick", "box", "ice", "coin", "fcoin", "grub", "bramble"]
+var sel = null
+var undo_stack := []
+var pad_cell := Vector3i(6, 1, 13)
+
+var ui: CanvasLayer
+var _panels := []
+var _pal_box: HBoxContainer
+var _status: Label
+var _layer_lbl: Label
+var _view_btn: Button
+var _tool_btns := {}
+var _parts_panel: PanelContainer
+var _size_panel: PanelContainer
+var _size_lbl: Label
+var _arrow_btns := []
+var _arrows := []
+var _ghost: Node3D
+var _ghost_part := ""
+var _ghost_vis: Node3D
+var _drop: MeshInstance3D
+var _sel_box: MeshInstance3D
+var _plane: MeshInstance3D
+var _gizmo_root: Node3D
+var _touches := {}
+var _stroking := false
+var _group := []
+var _plane_val := 0
+var _last_cell := Vector3i(-1, -1, -1)
+var _erase_y := 0
+var _g_dist := 0.0
+var _g_mid := Vector2.ZERO
+var _g_ang := 0.0
+var _pad_t := 0.0
+var _pad_on := false
+
+func setup() -> void:
+	_build_3d()
+	_build_ui()
+	_refresh_palette()
+	_set_tool("build")
+	_status_update()
+
+# ---------------------------------------------------------------- 3D helpers
+
+func _build_3d() -> void:
+	_gizmo_root = Node3D.new()
+	main.add_child(_gizmo_root)
+	var bounds := MeshInstance3D.new()
+	bounds.mesh = MeshLib.line_box()
+	bounds.scale = Vector3(stage.SIZE)
+	bounds.material_override = MeshLib.unlit(Color(1, 1, 1, 0.25))
+	_gizmo_root.add_child(bounds)
+	_plane = MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(1, 1)
+	_plane.mesh = q
+	var sh := Shader.new()
+	sh.code = """
+shader_type spatial;
+render_mode unshaded, cull_disabled, blend_mix, depth_draw_never;
+uniform vec2 cells = vec2(48.0, 32.0);
+void fragment() {
+	vec2 g = UV * cells;
+	vec2 f = abs(fract(g - 0.5) - 0.5) / fwidth(g);
+	float line = 1.0 - min(min(f.x, f.y), 1.0);
+	ALBEDO = vec3(0.35, 0.9, 0.95);
+	ALPHA = line * 0.32 + 0.03;
+}
+"""
+	var pm := ShaderMaterial.new()
+	pm.shader = sh
+	_plane.material_override = pm
+	_gizmo_root.add_child(_plane)
+	_ghost = Node3D.new()
+	var gb := MeshInstance3D.new()
+	gb.mesh = MeshLib.line_box()
+	gb.position = Vector3(-0.5, -0.5, -0.5)
+	gb.material_override = MeshLib.unlit(Color(0.4, 1.0, 1.0), true)
+	_ghost.add_child(gb)
+	_ghost.visible = false
+	_gizmo_root.add_child(_ghost)
+	_drop = MeshInstance3D.new()
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3.ZERO, Vector3(0, -1, 0)])
+	var lm := ArrayMesh.new()
+	lm.add_surface_from_arrays(Mesh.PRIMITIVE_LINES, arr)
+	_drop.mesh = lm
+	_drop.material_override = MeshLib.unlit(Color(0.4, 1.0, 1.0, 0.9))
+	_drop.visible = false
+	_gizmo_root.add_child(_drop)
+	_sel_box = MeshInstance3D.new()
+	_sel_box.mesh = MeshLib.line_box()
+	_sel_box.material_override = MeshLib.unlit(Color(1.0, 0.9, 0.2), true)
+	_sel_box.visible = false
+	_gizmo_root.add_child(_sel_box)
+	for a in 3:
+		for s in [1, -1]:
+			var m := MeshInstance3D.new()
+			m.mesh = MeshLib.arrow()
+			m.material_override = MeshLib.unlit(AXIS_COL[a], true)
+			var d := Vector3.ZERO
+			d[a] = s
+			if a == 1:
+				m.basis = Basis.IDENTITY if s > 0 else Basis(Vector3.RIGHT, PI)
+			else:
+				m.basis = Basis(Quaternion(Vector3.UP, d))
+			m.scale = Vector3.ONE * 1.5
+			m.visible = false
+			_gizmo_root.add_child(m)
+			_arrows.append({"node": m, "dir": Vector3i(d)})
+
+# ---------------------------------------------------------------- UI
+
+func _style(col: Color, border := Color(0, 0, 0, 0)) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = col
+	s.set_corner_radius_all(12)
+	s.set_content_margin_all(8)
+	if border.a > 0.0:
+		s.set_border_width_all(3)
+		s.border_color = border
+	return s
+
+func make_theme() -> Theme:
+	var t := Theme.new()
+	t.default_font_size = 18
+	var navy := Color(0.09, 0.12, 0.19, 0.92)
+	t.set_stylebox("normal", "Button", _style(navy))
+	t.set_stylebox("hover", "Button", _style(Color(0.14, 0.19, 0.29, 0.95)))
+	t.set_stylebox("pressed", "Button", _style(Color(0.1, 0.42, 0.5), Color(0.4, 1.0, 1.0)))
+	t.set_stylebox("disabled", "Button", _style(Color(0.09, 0.12, 0.19, 0.5)))
+	t.set_stylebox("focus", "Button", StyleBoxEmpty.new())
+	t.set_stylebox("panel", "PanelContainer", _style(Color(0.06, 0.08, 0.13, 0.9)))
+	t.set_color("font_color", "Button", Color(0.92, 0.96, 1.0))
+	t.set_color("font_color", "Label", Color(0.92, 0.96, 1.0))
+	return t
+
+func _btn(text: String, cb: Callable, parent: Node, size := Vector2(104, 50)) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = size
+	b.focus_mode = Control.FOCUS_NONE
+	b.pressed.connect(cb)
+	parent.add_child(b)
+	return b
+
+func _panel(anchor: int, parent: Control) -> PanelContainer:
+	var p := PanelContainer.new()
+	parent.add_child(p)
+	p.set_anchors_and_offsets_preset(anchor, Control.PRESET_MODE_MINSIZE, 8)
+	p.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	p.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_panels.append(p)
+	return p
+
+func _build_ui() -> void:
+	ui = CanvasLayer.new()
+	main.add_child(ui)
+	var root := Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.theme = make_theme()
+	ui.add_child(root)
+
+	var top := _panel(Control.PRESET_TOP_WIDE, root)
+	top.grow_vertical = Control.GROW_DIRECTION_END
+	var th := HBoxContainer.new()
+	th.add_theme_constant_override("separation", 6)
+	top.add_child(th)
+	_btn("Parts", _toggle_parts, th, Vector2(86, 64))
+	_pal_box = HBoxContainer.new()
+	_pal_box.add_theme_constant_override("separation", 4)
+	th.add_child(_pal_box)
+	var sp := Control.new()
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	th.add_child(sp)
+	_btn("New", _new_stage, th, Vector2(70, 64))
+	_btn("Save", _save, th, Vector2(70, 64))
+	_btn("Load", _load, th, Vector2(70, 64))
+
+	var left := _panel(Control.PRESET_CENTER_LEFT, root)
+	left.grow_horizontal = Control.GROW_DIRECTION_END
+	var lv := VBoxContainer.new()
+	left.add_child(lv)
+	_view_btn = _btn("View: Angled", _cycle_view, lv, Vector2(128, 46))
+	var cr := HBoxContainer.new()
+	lv.add_child(cr)
+	_btn("Turn L", func(): yaw -= PI / 8, cr, Vector2(62, 46))
+	_btn("Turn R", func(): yaw += PI / 8, cr, Vector2(62, 46))
+	var zr := HBoxContainer.new()
+	lv.add_child(zr)
+	_btn("Zoom +", func(): dist = maxf(6.0, dist * 0.82), zr, Vector2(62, 46))
+	_btn("Zoom -", func(): dist = minf(70.0, dist * 1.22), zr, Vector2(62, 46))
+	_btn("Up", func(): _layer_step(1), lv, Vector2(128, 46))
+	_layer_lbl = Label.new()
+	_layer_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lv.add_child(_layer_lbl)
+	_btn("Down", func(): _layer_step(-1), lv, Vector2(128, 46))
+
+	var right := _panel(Control.PRESET_CENTER_RIGHT, root)
+	right.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	var rv := VBoxContainer.new()
+	right.add_child(rv)
+	for t in ["build", "move", "erase"]:
+		var b := _btn(t.capitalize(), _set_tool.bind(t), rv, Vector2(104, 54))
+		b.toggle_mode = true
+		_tool_btns[t] = b
+	_btn("Turn", _turn, rv, Vector2(104, 54))
+	_btn("Undo", undo, rv, Vector2(104, 54))
+
+	var play := _panel(Control.PRESET_BOTTOM_LEFT, root)
+	play.grow_horizontal = Control.GROW_DIRECTION_END
+	play.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	var pb := _btn("PLAY", func(): main.start_play(), play, Vector2(128, 62))
+	pb.add_theme_stylebox_override("normal", _style(Color(0.1, 0.55, 0.3)))
+	pb.add_theme_font_size_override("font_size", 24)
+
+	var st := _panel(Control.PRESET_CENTER_BOTTOM, root)
+	st.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_status = Label.new()
+	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	st.add_child(_status)
+
+	_size_panel = _panel(Control.PRESET_BOTTOM_RIGHT, root)
+	_size_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_size_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	var sv := VBoxContainer.new()
+	_size_panel.add_child(sv)
+	_size_lbl = Label.new()
+	_size_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sv.add_child(_size_lbl)
+	for a in 3:
+		var row := HBoxContainer.new()
+		sv.add_child(row)
+		var l := Label.new()
+		l.text = "Size " + AXIS_NAME[a]
+		l.custom_minimum_size = Vector2(62, 0)
+		l.add_theme_color_override("font_color", AXIS_COL[a].lightened(0.3))
+		row.add_child(l)
+		_btn("-", stretch.bind(a, -1), row, Vector2(50, 44))
+		_btn("+", stretch.bind(a, 1), row, Vector2(50, 44))
+	_size_panel.visible = false
+
+	for i in 6:
+		var info: Dictionary = _arrows[i]
+		var a := 0 if info["dir"].x != 0 else (1 if info["dir"].y != 0 else 2)
+		var sgn: int = info["dir"][a]
+		var b := Button.new()
+		b.text = AXIS_NAME[a] + ("+" if sgn > 0 else "-")
+		b.custom_minimum_size = Vector2(52, 52)
+		b.focus_mode = Control.FOCUS_NONE
+		var sb := _style(AXIS_COL[a].darkened(0.25), Color.WHITE)
+		sb.set_corner_radius_all(26)
+		b.add_theme_stylebox_override("normal", sb)
+		b.add_theme_stylebox_override("hover", sb)
+		b.add_theme_stylebox_override("pressed", _style(AXIS_COL[a], Color.WHITE))
+		b.pressed.connect(move_sel.bind(info["dir"]))
+		b.visible = false
+		root.add_child(b)
+		_arrow_btns.append(b)
+		_panels.append(b)
+
+	_parts_panel = PanelContainer.new()
+	root.add_child(_parts_panel)
+	_parts_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
+	_parts_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_parts_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_panels.append(_parts_panel)
+	var pv := VBoxContainer.new()
+	_parts_panel.add_child(pv)
+	for cat in Parts.CATS:
+		var l := Label.new()
+		l.text = cat
+		l.add_theme_color_override("font_color", Color(0.4, 1.0, 1.0))
+		pv.add_child(l)
+		var row := HBoxContainer.new()
+		pv.add_child(row)
+		for p in Parts.ORDER:
+			if Parts.DEFS[p]["cat"] == cat:
+				var b := _btn(Parts.label(p), _pick_part.bind(p), row, Vector2(124, 104))
+				b.icon = main.icons.get(p)
+				b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+				b.expand_icon = true
+				b.add_theme_font_size_override("font_size", 14)
+	_parts_panel.visible = false
+
+func _refresh_palette() -> void:
+	for c in _pal_box.get_children():
+		c.queue_free()
+	for p in palette:
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(64, 64)
+		b.focus_mode = Control.FOCUS_NONE
+		b.toggle_mode = true
+		b.button_pressed = p == part
+		b.tooltip_text = Parts.label(p)
+		if main.icons.has(p):
+			b.icon = main.icons[p]
+			b.expand_icon = true
+		else:
+			b.text = Parts.label(p).left(5)
+			b.add_theme_font_size_override("font_size", 13)
+		b.pressed.connect(_pick_part.bind(p))
+		_pal_box.add_child(b)
+
+func _toggle_parts() -> void:
+	_parts_panel.visible = not _parts_panel.visible
+
+func _pick_part(p: String) -> void:
+	part = p
+	if not palette.has(p):
+		palette.push_front(p)
+		palette.resize(10)
+	_parts_panel.visible = false
+	_set_tool("build")
+	_refresh_palette()
+
+func _set_tool(t: String) -> void:
+	tool = t
+	for k in _tool_btns:
+		_tool_btns[k].button_pressed = k == t
+	if t != "move":
+		sel = null
+	_ghost.visible = false
+	_drop.visible = false
+	_status_update()
+
+func _status_update() -> void:
+	if _status == null:
+		return
+	var where := ("Depth %d" % depth) if view == 2 else ("Height %d" % layer)
+	_layer_lbl.text = where
+	var s := ""
+	match tool:
+		"build":
+			s = "Build: " + Parts.label(part)
+			if part == "box":
+				s += " (gives " + Parts.label(box_item) + ")"
+			s += "  -  tap or drag to place"
+		"erase":
+			s = "Erase  -  tap or drag over parts"
+		"move":
+			if sel == null:
+				s = "Move  -  tap a part to select it"
+			else:
+				s = "Move  -  arrows move it, Size makes it longer"
+	_status.text = s + "   [" + where + "]"
+	_view_btn.text = "View: " + VIEW_NAME[view]
+	_size_panel.visible = tool == "move" and sel != null
+	if sel != null:
+		_size_lbl.text = "%d x %d x %d" % [sel["s"].x, sel["s"].y, sel["s"].z]
+
+func _say(msg: String) -> void:
+	_status.text = msg
+
+func _cycle_view() -> void:
+	view = (view + 1) % 3
+	_status_update()
+
+func _layer_step(d: int) -> void:
+	if view == 2:
+		depth = clampi(depth + d, 0, stage.SIZE.z - 1)
+	else:
+		layer = clampi(layer + d, 0, stage.SIZE.y - 1)
+	pad_cell.y = layer
+	_status_update()
+
+func set_active(on: bool) -> void:
+	active = on
+	ui.visible = on
+	_gizmo_root.visible = on
+	_touches.clear()
+	_stroking = false
+	if on:
+		cam.projection = Camera3D.PROJECTION_PERSPECTIVE
+
+# ---------------------------------------------------------------- picking
+
+func _over_ui(pos: Vector2) -> bool:
+	for p in _panels:
+		if p.is_visible_in_tree() and p.get_global_rect().has_point(pos):
+			return true
+	return false
+
+func _plane_axis() -> int:
+	return 2 if view == 2 else 1
+
+func _pick_plane(pos: Vector2, axis: int, value: float) -> Variant:
+	var o := cam.project_ray_origin(pos)
+	var d := cam.project_ray_normal(pos)
+	if absf(d[axis]) < 1e-5:
+		return null
+	var t := (value - o[axis]) / d[axis]
+	if t <= 0.0:
+		return null
+	var p := o + d * t
+	p[axis] = value + 0.001
+	var c: Vector3i = stage.cell_of(p)
+	if axis == 2:
+		c.z = int(floor(value))
+	else:
+		c.y = int(round(value))
+	return c if stage.in_bounds(c) else null
+
+## Finds what a screen point means: the part under it and where a new part would go.
+func pick(pos: Vector2) -> Dictionary:
+	if view != 0:
+		var c = _pick_plane(pos, _plane_axis(), (depth + 0.5) if view == 2 else float(layer))
+		if c == null:
+			return {}
+		return {"place": c, "cell": c, "hit": stage.part_at(c) != ""}
+	var o := cam.project_ray_origin(pos)
+	var d := cam.project_ray_normal(pos)
+	var r: Dictionary = stage.raycast(o, d)
+	var pc = _pick_plane(pos, 1, float(layer))
+	var plane_t := INF
+	if pc != null:
+		plane_t = (layer - o.y) / d.y
+	if not r.is_empty() and r["dist"] <= plane_t + 0.01:
+		var place: Vector3i = r["cell"] + r["normal"]
+		var out := {"cell": r["cell"], "hit": true}
+		if stage.in_bounds(place):
+			out["place"] = place
+		return out
+	if pc != null:
+		return {"place": pc, "hit": false}
+	return {}
+
+func _show_ghost(c: Variant) -> void:
+	if c == null:
+		_ghost.visible = false
+		_drop.visible = false
+		return
+	if _ghost_part != part:
+		if _ghost_vis != null:
+			_ghost_vis.queue_free()
+		_ghost_vis = MeshLib.display(part)
+		_ghost.add_child(_ghost_vis)
+		_ghost_part = part
+	_ghost_vis.rotation.y = -turn * PI / 2
+	_ghost.visible = true
+	_ghost.position = stage.center(c)
+	var fy: float = stage.floor_below(Vector3(c.x + 0.5, c.y - 0.01, c.z + 0.5))
+	if fy < -50.0:
+		fy = 0.0
+	var gap: float = c.y - fy
+	_drop.visible = gap > 0.01
+	_drop.position = Vector3(c.x + 0.5, c.y, c.z + 0.5)
+	_drop.scale = Vector3(1, gap, 1)
+
+# ---------------------------------------------------------------- editing
+
+func _data_for(p: String) -> Dictionary:
+	var d := {"p": p, "r": turn}
+	if p == "box":
+		d["c"] = box_item
+	return d
+
+func _put(c: Vector3i, data) -> void:
+	var old = stage.cells.get(c)
+	_group.append([c, old.duplicate() if old != null else null, data.duplicate() if data != null else null])
+	stage.set_cell(c, data)
+
+func _commit() -> void:
+	if not _group.is_empty():
+		undo_stack.append(_group)
+		if undo_stack.size() > 200:
+			undo_stack.pop_front()
+	_group = []
+
+func place(c: Vector3i) -> bool:
+	if not stage.in_bounds(c) or stage.part_at(c) != "":
+		return false
+	if Parts.DEFS[part].get("single", false):
+		for o in stage.find_part(part):
+			_put(o, null)
+	_put(c, _data_for(part))
+	return true
+
+func erase(c: Vector3i) -> bool:
+	if stage.part_at(c) == "":
+		return false
+	_put(c, null)
+	return true
+
+func undo() -> void:
+	if undo_stack.is_empty():
+		_say("Nothing to undo")
+		return
+	var g: Array = undo_stack.pop_back()
+	for i in range(g.size() - 1, -1, -1):
+		stage.set_cell(g[i][0], g[i][1])
+	sel = null
+	_status_update()
+
+func _sel_cells() -> Array:
+	var out := []
+	if sel == null:
+		return out
+	var o: Vector3i = sel["o"]
+	var s: Vector3i = sel["s"]
+	for x in s.x:
+		for y in s.y:
+			for z in s.z:
+				out.append(o + Vector3i(x, y, z))
+	return out
+
+func _in_sel(c: Vector3i) -> bool:
+	var o: Vector3i = sel["o"]
+	var s: Vector3i = sel["s"]
+	return c.x >= o.x and c.y >= o.y and c.z >= o.z and c.x < o.x + s.x and c.y < o.y + s.y and c.z < o.z + s.z
+
+func move_sel(d: Vector3i) -> bool:
+	if sel == null:
+		return false
+	var list := _sel_cells()
+	for c: Vector3i in list:
+		var t := c + d
+		if not stage.in_bounds(t) or (stage.part_at(t) != "" and not _in_sel(t)):
+			_say("Can't move there - something is in the way")
+			return false
+	var datas := []
+	for c: Vector3i in list:
+		datas.append(stage.cells.get(c))
+		if stage.cells.has(c):
+			_put(c, null)
+	for i in list.size():
+		if datas[i] != null:
+			_put(list[i] + d, datas[i])
+	sel["o"] += d
+	_commit()
+	_status_update()
+	return true
+
+func stretch(axis: int, dir: int) -> bool:
+	if sel == null:
+		return false
+	var o: Vector3i = sel["o"]
+	var s: Vector3i = sel["s"]
+	if dir < 0:
+		if s[axis] <= 1:
+			_say("Already one block on that side")
+			return false
+		for c: Vector3i in _sel_cells():
+			if c[axis] == o[axis] + s[axis] - 1 and stage.cells.has(c):
+				_put(c, null)
+		sel["s"][axis] -= 1
+	else:
+		var add := []
+		for c: Vector3i in _sel_cells():
+			if c[axis] == o[axis] + s[axis] - 1:
+				var t := c
+				t[axis] += 1
+				if not stage.in_bounds(t) or stage.part_at(t) != "":
+					_say("No room to grow that way")
+					return false
+				add.append([t, stage.cells.get(c)])
+		for e in add:
+			if e[1] != null:
+				_put(e[0], e[1].duplicate())
+		sel["s"][axis] += 1
+	_commit()
+	_status_update()
+	return true
+
+func _turn() -> void:
+	if tool == "move" and sel != null:
+		for c: Vector3i in _sel_cells():
+			var d = stage.cells.get(c)
+			if d == null:
+				continue
+			var nd: Dictionary = d.duplicate()
+			if nd["p"] == "box":
+				nd["c"] = Parts.BOX_ITEMS[(Parts.BOX_ITEMS.find(nd.get("c", "coin")) + 1) % Parts.BOX_ITEMS.size()]
+				_put(c, nd)
+				_commit()
+				_say("Spark box now gives: " + Parts.label(nd["c"]))
+				return
+			nd["r"] = (nd.get("r", 0) + 1) % 4
+			_put(c, nd)
+		_commit()
+		return
+	if part == "box":
+		box_item = Parts.BOX_ITEMS[(Parts.BOX_ITEMS.find(box_item) + 1) % Parts.BOX_ITEMS.size()]
+	else:
+		turn = (turn + 1) % 4
+	_status_update()
+
+func select_cell(c: Vector3i) -> void:
+	sel = {"o": c, "s": Vector3i.ONE}
+	_status_update()
+
+func _new_stage() -> void:
+	Demo.flat(stage)
+	undo_stack.clear()
+	sel = null
+	_say("New empty stage")
+
+func _save() -> void:
+	_say("Saved" if stage.save_file(SAVE_PATH) else "Could not save")
+
+func _load() -> void:
+	if stage.load_file(SAVE_PATH):
+		undo_stack.clear()
+		sel = null
+		_say("Loaded your saved stage")
+	else:
+		_say("No saved stage yet")
+
+# ---------------------------------------------------------------- input
+
+func _stroke_begin(pos: Vector2) -> void:
+	var pk := pick(pos)
+	_group = []
+	_stroking = true
+	_last_cell = Vector3i(-1, -1, -1)
+	match tool:
+		"build":
+			if pk.has("place"):
+				var c: Vector3i = pk["place"]
+				if view != 0 and pk["hit"]:
+					return
+				_plane_val = c[_plane_axis()]
+				place(c)
+				_last_cell = c
+				_show_ghost(c)
+		"erase":
+			if pk.get("hit", false):
+				_erase_y = pk["cell"].y
+				erase(pk["cell"])
+		"move":
+			if pk.get("hit", false):
+				select_cell(pk["cell"])
+			else:
+				sel = null
+				_status_update()
+
+func _stroke_move(pos: Vector2) -> void:
+	match tool:
+		"build":
+			var axis := _plane_axis()
+			var c = _pick_plane(pos, axis, (_plane_val + 0.5) if axis == 2 else float(_plane_val))
+			if c != null and c != _last_cell:
+				_last_cell = c
+				place(c)
+				_show_ghost(c)
+		"erase":
+			var pk := pick(pos)
+			if pk.get("hit", false) and (view != 0 or pk["cell"].y == _erase_y):
+				erase(pk["cell"])
+
+func _stroke_end() -> void:
+	_stroking = false
+	_commit()
+	_ghost.visible = false
+	_drop.visible = false
+
+func _stroke_cancel() -> void:
+	if not _stroking:
+		return
+	_stroking = false
+	for i in range(_group.size() - 1, -1, -1):
+		stage.set_cell(_group[i][0], _group[i][1])
+	_group = []
+	_ghost.visible = false
+	_drop.visible = false
+
+func _pan(delta: Vector2) -> void:
+	var k := dist / 620.0
+	var right := cam.global_transform.basis.x
+	var fwd := cam.global_transform.basis.y
+	if view == 0:
+		fwd = Vector3(-sin(yaw), 0, -cos(yaw))
+		right.y = 0
+	focus += (-right.normalized() * delta.x + fwd.normalized() * delta.y) * k
+	focus = focus.clamp(Vector3(-4, -2, -4), Vector3(stage.SIZE) + Vector3(4, 4, 4))
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not active:
+		return
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			if _over_ui(event.position):
+				return
+			if _parts_panel.visible:
+				_parts_panel.visible = false
+				return
+			_touches[event.index] = event.position
+			if _touches.size() == 1:
+				_stroke_begin(event.position)
+			elif _touches.size() == 2:
+				_stroke_cancel()
+				var v: Array = _touches.values()
+				_g_dist = v[0].distance_to(v[1])
+				_g_mid = (v[0] + v[1]) * 0.5
+				_g_ang = (v[1] - v[0]).angle()
+		elif _touches.has(event.index):
+			_touches.erase(event.index)
+			if _touches.is_empty() and _stroking:
+				_stroke_end()
+	elif event is InputEventScreenDrag:
+		if not _touches.has(event.index):
+			return
+		_touches[event.index] = event.position
+		if _touches.size() == 1 and _stroking:
+			_stroke_move(event.position)
+		elif _touches.size() >= 2:
+			var v: Array = _touches.values()
+			var nd: float = v[0].distance_to(v[1])
+			var mid: Vector2 = (v[0] + v[1]) * 0.5
+			var ang: float = (v[1] - v[0]).angle()
+			if _g_dist > 1.0:
+				dist = clampf(dist * _g_dist / maxf(nd, 1.0), 6.0, 70.0)
+			_pan(mid - _g_mid)
+			if view == 0:
+				yaw -= angle_difference(_g_ang, ang)
+			_g_dist = nd
+			_g_mid = mid
+			_g_ang = ang
+	elif event is InputEventMouseMotion:
+		if event.button_mask & MOUSE_BUTTON_MASK_RIGHT:
+			yaw -= event.relative.x * 0.008
+			pitch = clampf(pitch - event.relative.y * 0.006, -1.5, -0.15)
+		elif event.button_mask & MOUSE_BUTTON_MASK_MIDDLE:
+			_pan(event.relative)
+		elif event.button_mask == 0 and tool == "build" and _touches.is_empty() and not _over_ui(event.position):
+			var pk := pick(event.position)
+			_show_ghost(pk.get("place"))
+	elif event is InputEventMouseButton and event.pressed:
+		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			dist = maxf(6.0, dist * 0.9)
+		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			dist = minf(70.0, dist * 1.1)
+	elif event.is_action_pressed("pad_start"):
+		main.start_play()
+	elif event.is_action_pressed("pad_back"):
+		_cycle_view()
+	elif event is InputEventJoypadButton and event.pressed:
+		_pad_on = true
+		if event.is_action("pad_a"):
+			_group = []
+			if tool == "erase":
+				erase(pad_cell)
+			elif tool == "move":
+				if stage.part_at(pad_cell) != "":
+					select_cell(pad_cell)
+			else:
+				place(pad_cell)
+			_commit()
+		elif event.is_action("pad_b"):
+			_group = []
+			erase(pad_cell)
+			_commit()
+		elif event.is_action("pad_y"):
+			_layer_step(1)
+		elif event.is_action("pad_x"):
+			_layer_step(-1)
+		elif event.is_action("pad_lb") or event.is_action("pad_rb"):
+			var i := palette.find(part) + (1 if event.is_action("pad_rb") else -1)
+			_pick_part(palette[posmod(i, palette.size())])
+
+func _process(dt: float) -> void:
+	if not active:
+		return
+	# camera
+	var c2 := Ctl.get_cam()
+	yaw -= c2.x * dt * 2.0
+	pitch = clampf(pitch + c2.y * dt * 1.2, -1.5, -0.15)
+	var kv := Input.get_vector("mv_l", "mv_r", "mv_u", "mv_d")
+	if kv.length() > 0.3 and Input.get_connected_joypads().is_empty():
+		_pan(Vector2(-kv.x, -kv.y) * dt * 500.0)
+	elif kv.length() > 0.5:
+		_pad_on = true
+		_pad_t -= dt
+		if _pad_t <= 0.0:
+			_pad_t = 0.13
+			var f := Vector3(kv.x, 0, kv.y).rotated(Vector3.UP, yaw if view == 0 else 0.0)
+			var stepv := Vector3i(roundi(f.x), 0, roundi(f.z))
+			if view == 2:
+				stepv = Vector3i(roundi(kv.x), -roundi(kv.y), 0)
+			pad_cell = (pad_cell + stepv).clamp(Vector3i.ZERO, stage.SIZE - Vector3i.ONE)
+			if view == 2:
+				pad_cell.z = depth
+			else:
+				pad_cell.y = layer
+			focus = focus.lerp(stage.center(pad_cell), 0.3)
+	else:
+		_pad_t = 0.0
+	if _pad_on and tool == "build" and _touches.is_empty():
+		_show_ghost(pad_cell)
+	_update_camera()
+	# working plane
+	if view == 2:
+		_plane.rotation = Vector3.ZERO
+		_plane.scale = Vector3(stage.SIZE.x, stage.SIZE.y, 1)
+		_plane.position = Vector3(stage.SIZE.x * 0.5, stage.SIZE.y * 0.5, depth + 0.5)
+		_plane.material_override.set_shader_parameter("cells", Vector2(stage.SIZE.x, stage.SIZE.y))
+	else:
+		_plane.rotation = Vector3(-PI / 2, 0, 0)
+		_plane.scale = Vector3(stage.SIZE.x, stage.SIZE.z, 1)
+		_plane.position = Vector3(stage.SIZE.x * 0.5, layer + 0.02, stage.SIZE.z * 0.5)
+		_plane.material_override.set_shader_parameter("cells", Vector2(stage.SIZE.x, stage.SIZE.z))
+	# selection gizmo
+	var show: bool = tool == "move" and sel != null
+	_sel_box.visible = show
+	for i in 6:
+		_arrows[i]["node"].visible = show
+		_arrow_btns[i].visible = show
+	if show:
+		var o := Vector3(sel["o"])
+		var s := Vector3(sel["s"])
+		_sel_box.position = o - Vector3.ONE * 0.03
+		_sel_box.scale = s + Vector3.ONE * 0.06
+		var mid := o + s * 0.5
+		for i in 6:
+			var d := Vector3(_arrows[i]["dir"])
+			var base := mid + d * (absf(d.dot(s)) * 0.5 + 0.1)
+			_arrows[i]["node"].position = base
+			var tip: Vector3 = base + d * 1.75
+			var b: Button = _arrow_btns[i]
+			if cam.is_position_behind(tip):
+				b.visible = false
+			else:
+				b.position = cam.unproject_position(tip) - b.size * 0.5
+
+func _update_camera() -> void:
+	if view == 0:
+		cam.projection = Camera3D.PROJECTION_PERSPECTIVE
+		cam.fov = 55
+		var off := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch) * Vector3(0, 0, dist)
+		cam.global_position = focus + off
+		cam.look_at(focus, Vector3.UP)
+	elif view == 1:
+		cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+		cam.size = dist * 1.1
+		cam.global_position = Vector3(focus.x, 60, focus.z)
+		cam.global_transform.basis = Basis(Vector3.RIGHT, Vector3(0, 0, -1), Vector3.UP)
+	else:
+		cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+		cam.size = dist * 0.8
+		cam.global_position = Vector3(focus.x, focus.y + 2.0, 80)
+		cam.global_transform.basis = Basis.IDENTITY

@@ -1,0 +1,440 @@
+extends Node
+## End-to-end checks: builds stages with the editor, then plays them with a scripted hero.
+
+const Demo = preload("res://scripts/demo.gd")
+var main: Node3D
+var stage: Node3D
+var ed: Node
+var passed := 0
+var failed := 0
+
+func ok(cond: bool, what: String) -> void:
+	if cond:
+		passed += 1
+		print("  PASS  ", what)
+	else:
+		failed += 1
+		print("  FAIL  ", what)
+
+func frames(n: int) -> void:
+	for i in n:
+		await get_tree().physics_frame
+
+func go(w: Vector3) -> void:
+	var v := Vector3(w.x, 0, w.z).rotated(Vector3.UP, -main.cam_yaw)
+	Ctl.test_move = Vector2(v.x, v.z)
+
+func tap(a: String, hold := 1) -> void:
+	Ctl.press(a)
+	await frames(hold)
+	Ctl.release(a)
+
+func put(c: Vector3i, p: String, extra := {}) -> void:
+	var d := {"p": p, "r": 0}
+	d.merge(extra, true)
+	stage.set_cell(c, d)
+
+func arena() -> void:
+	if main.mode == "play":
+		main.stop_play()
+	stage.clear_all()
+	for x in range(2, 21):
+		for z in range(2, 13):
+			put(Vector3i(x, 0, z), "ground")
+	put(Vector3i(3, 1, 7), "start")
+	stage.flush()
+
+func play() -> CharacterBody3D:
+	stage.flush()
+	main.start_play()
+	main._restart_t = -1.0
+	Ctl.clear()
+	await frames(12)
+	return main.hero
+
+func drop_at(h: CharacterBody3D, p: Vector3) -> void:
+	h.global_position = p
+	h.velocity = Vector3.ZERO
+
+func run(m: Node3D) -> void:
+	main = m
+	stage = m.stage
+	ed = m.editor
+	Ctl.test_mode = true
+	await frames(3)
+	print("== Editor ==")
+	await t_editor()
+	print("== Save and load ==")
+	await t_save()
+	print("== Moves ==")
+	await t_moves()
+	print("== Blocks ==")
+	await t_blocks()
+	print("== Items and enemies ==")
+	await t_items()
+	print("== Sample stage ==")
+	await t_demo()
+	print("RESULT: %d passed, %d failed" % [passed, failed])
+	get_tree().quit(1 if failed > 0 else 0)
+
+func t_editor() -> void:
+	stage.clear_all()
+	ed.part = "stone"
+	ed._group = []
+	ok(ed.place(Vector3i(5, 1, 5)), "place a block")
+	ed._commit()
+	ok(stage.part_at(Vector3i(5, 1, 5)) == "stone", "block is in the stage")
+	ed._group = []
+	ok(not ed.place(Vector3i(5, 1, 5)), "can't place into a taken square")
+	ed._commit()
+	ed.select_cell(Vector3i(5, 1, 5))
+	ok(ed.stretch(0, 1) and ed.stretch(0, 1), "Size + makes it longer")
+	ok(stage.part_at(Vector3i(7, 1, 5)) == "stone" and ed.sel["s"] == Vector3i(3, 1, 1), "length is now 3 blocks")
+	ok(ed.move_sel(Vector3i(0, 1, 0)), "Y arrow moves it up")
+	ok(stage.part_at(Vector3i(6, 2, 5)) == "stone" and stage.part_at(Vector3i(6, 1, 5)) == "", "all 3 blocks moved up one")
+	ok(ed.move_sel(Vector3i(0, 0, 1)) and stage.part_at(Vector3i(7, 2, 6)) == "stone", "Z arrow moves it in depth")
+	ok(ed.stretch(0, -1) and stage.part_at(Vector3i(7, 2, 6)) == "", "Size - makes it shorter")
+	put(Vector3i(4, 2, 6), "brick")
+	ok(not ed.move_sel(Vector3i(-1, 0, 0)), "move is refused when something is in the way")
+	ed.undo()
+	ok(stage.part_at(Vector3i(7, 2, 6)) == "stone", "undo brings the block back")
+	ed.part = "start"
+	ed._group = []
+	ed.place(Vector3i(2, 1, 2))
+	ed.place(Vector3i(9, 1, 9))
+	ed._commit()
+	ok(stage.find_part("start").size() == 1, "only one start pad at a time")
+	ed.part = "slope"
+	ed.turn = 0
+	ed._turn()
+	ok(ed.turn == 1, "Turn rotates the next slope")
+	ed.part = "box"
+	ed._turn()
+	ok(ed.box_item == "grow", "Turn on a spark box changes what it gives")
+	# picking through the camera, in all three views
+	stage.clear_all()
+	put(Vector3i(13, 0, 13), "stone")
+	stage.flush()
+	ed.part = "stone"
+	ed.view = 0
+	ed.layer = 0
+	ed.focus = Vector3(13, 1, 13)
+	ed._update_camera()
+	var sp: Vector2 = ed.cam.unproject_position(Vector3(13.5, 1.0, 13.5))
+	var pk: Dictionary = ed.pick(sp)
+	ok(pk.get("hit", false) and pk["cell"] == Vector3i(13, 0, 13) and pk["place"] == Vector3i(13, 1, 13), "angled view: tapping a block top places on top of it")
+	sp = ed.cam.unproject_position(Vector3(16.5, 0.0, 15.5))
+	pk = ed.pick(sp)
+	ok(pk.get("place") == Vector3i(16, 0, 15), "angled view: tapping open space lands on the height grid")
+	ed.view = 1
+	ed.layer = 3
+	ed._update_camera()
+	pk = ed.pick(ed.cam.unproject_position(Vector3(10.5, 3.0, 9.5)))
+	ok(pk.get("place") == Vector3i(10, 3, 9), "top view: places at the chosen height")
+	ed.view = 2
+	ed.depth = 8
+	ed._update_camera()
+	pk = ed.pick(ed.cam.unproject_position(Vector3(12.5, 4.5, 8.5)))
+	ok(pk.get("place") == Vector3i(12, 4, 8), "side view: places at the chosen depth")
+	ed.view = 0
+	ed.layer = 1
+	var r: Dictionary = stage.raycast(Vector3(13.5, 9, 13.5), Vector3.DOWN)
+	ok(not r.is_empty() and r["cell"] == Vector3i(13, 0, 13) and r["normal"] == Vector3i.UP, "ray finds the right block and face")
+	await frames(1)
+
+func t_save() -> void:
+	Demo.build(stage)
+	var a := JSON.stringify(stage.to_data())
+	ok(stage.save_file("user://stages/test.json"), "stage saves")
+	stage.clear_all()
+	ok(stage.cells.is_empty(), "stage cleared")
+	ok(stage.load_file("user://stages/test.json"), "stage loads")
+	var da: Array = JSON.parse_string(a)["cells"]
+	var db: Array = stage.to_data()["cells"]
+	da.sort()
+	db.sort()
+	ok(JSON.stringify(da) == JSON.stringify(JSON.parse_string(JSON.stringify(db))), "loaded stage matches what was saved (%d parts)" % db.size())
+	await frames(1)
+
+func t_moves() -> void:
+	arena()
+	var h := await play()
+	ok(h.is_on_floor() and absf(h.global_position.y - 1.0) < 0.05, "hero stands on the ground")
+	var x0 := h.global_position.x
+	go(Vector3.RIGHT)
+	await frames(60)
+	ok(h.global_position.x - x0 > 5.0, "runs forward (%.1f blocks in 1 s)" % (h.global_position.x - x0))
+	go(Vector3.BACK)
+	var z0 := h.global_position.z
+	await frames(30)
+	ok(h.global_position.z - z0 > 2.0, "runs sideways in depth (free 3D movement)")
+	go(Vector3.ZERO)
+	await frames(20)
+	var top := h.global_position.y
+	Ctl.press("jump")
+	for i in 40:
+		await frames(1)
+		top = maxf(top, h.global_position.y)
+	Ctl.release("jump")
+	ok(top > 3.2 and top < 3.7, "full jump clears 2 blocks (peak %.2f)" % (top - 1.0))
+	await frames(30)
+	top = h.global_position.y
+	await tap("jump", 2)
+	for i in 40:
+		await frames(1)
+		top = maxf(top, h.global_position.y)
+	ok(top < 2.6, "a quick tap makes a short hop (peak %.2f)" % (top - 1.0))
+	await frames(20)
+	top = 0.0
+	await tap("twirl", 2)
+	var air := 0
+	for i in 120:
+		await frames(1)
+		top = maxf(top, h.global_position.y)
+		if not h.is_on_floor():
+			air += 1
+	ok(top > 4.0, "twirl jump goes higher (peak %.2f)" % (top - 1.0))
+	ok(air > 60, "twirl floats down slowly (%d frames in the air)" % air)
+	main.stop_play()
+	# wall jump between two pillars
+	arena()
+	for y in range(1, 10):
+		for z in range(6, 9):
+			put(Vector3i(6, y, z), "stone")
+			put(Vector3i(9, y, z), "stone")
+	stage.set_cell(Vector3i(3, 1, 7), null)
+	put(Vector3i(7, 1, 7), "start")
+	h = await play()
+	var dir := 1.0
+	top = 0.0
+	await tap("jump", 6)
+	for i in 300:
+		go(Vector3(dir, 0, 0))
+		await frames(1)
+		top = maxf(top, h.global_position.y)
+		if h.is_on_wall_only() and h.velocity.y < 3.0:
+			Ctl.press("jump")
+			await frames(1)
+			Ctl.release("jump")
+			dir = -dir
+	ok(top > 6.0, "wall jumps climb between two walls (reached height %.1f)" % top)
+	main.stop_play()
+	# slope
+	arena()
+	put(Vector3i(8, 1, 7), "slope")
+	for x in range(9, 14):
+		put(Vector3i(x, 1, 7), "ground")
+	h = await play()
+	go(Vector3.RIGHT)
+	await frames(75)
+	go(Vector3.ZERO)
+	await frames(10)
+	ok(absf(h.global_position.y - 2.0) < 0.06 and h.global_position.x > 9.0, "walks up a slope onto the higher ground")
+	main.stop_play()
+	# ice
+	arena()
+	h = await play()
+	go(Vector3.RIGHT)
+	await frames(40)
+	go(Vector3.ZERO)
+	var xs := h.global_position.x
+	await frames(60)
+	var slide_ground := h.global_position.x - xs
+	main.stop_play()
+	arena()
+	for x in range(2, 21):
+		put(Vector3i(x, 0, 7), "ice")
+	h = await play()
+	go(Vector3.RIGHT)
+	await frames(90)
+	go(Vector3.ZERO)
+	xs = h.global_position.x
+	await frames(60)
+	var slide_ice := h.global_position.x - xs
+	ok(slide_ice > slide_ground + 1.5, "ice is slippery (slides %.1f blocks, ground %.1f)" % [slide_ice, slide_ground])
+	main.stop_play()
+	# falling off
+	arena()
+	h = await play()
+	go(Vector3.LEFT)
+	var fell := false
+	for i in 150:
+		await frames(1)
+		if h.dead:
+			fell = true
+			break
+	ok(fell, "falling off the stage loses the try")
+	main.stop_play()
+
+func t_blocks() -> void:
+	arena()
+	put(Vector3i(3, 4, 7), "brick")
+	put(Vector3i(8, 4, 7), "box", {"c": "coin"})
+	put(Vector3i(12, 4, 7), "box", {"c": "grow"})
+	put(Vector3i(16, 1, 7), "brick")
+	put(Vector3i(16, 2, 7), "brick")
+	put(Vector3i(18, 1, 7), "stone")
+	var h := await play()
+	await tap("jump", 20)
+	await frames(40)
+	ok(stage.part_at(Vector3i(3, 4, 7)) == "brick", "small hero only bumps a brick")
+	h.set_power(1)
+	await tap("jump", 20)
+	await frames(40)
+	ok(stage.part_at(Vector3i(3, 4, 7)) == "", "grown hero breaks a brick from below")
+	h.set_power(0)
+	drop_at(h, Vector3(8.5, 1.0, 7.5))
+	await frames(5)
+	await tap("jump", 20)
+	await frames(40)
+	ok(h.coins == 1 and stage.grid[Vector3i(8, 4, 7)].get("used", false), "spark box gives a coin and is used up")
+	await tap("jump", 20)
+	await frames(40)
+	ok(h.coins == 1, "a used box gives nothing more")
+	drop_at(h, Vector3(12.5, 1.0, 7.5))
+	await frames(5)
+	await tap("jump", 20)
+	await frames(50)
+	var found := false
+	for a in main.actors.get_children():
+		if a.get("kind") == "grow":
+			found = true
+			drop_at(h, a.global_position + Vector3(0, 0.3, 0))
+	await frames(10)
+	ok(found and h.power == 1, "spark box releases a growth crystal and taking it makes the hero grow")
+	drop_at(h, Vector3(16.5, 6.0, 7.5))
+	await frames(3)
+	await tap("pound", 2)
+	await frames(60)
+	ok(stage.part_at(Vector3i(16, 2, 7)) == "" and stage.part_at(Vector3i(16, 1, 7)) == "", "ground pound smashes down through a stack of bricks")
+	ok(h.is_on_floor() and absf(h.global_position.y - 1.0) < 0.05, "and lands on the ground below")
+	drop_at(h, Vector3(18.5, 5.0, 7.5))
+	await frames(3)
+	await tap("pound", 2)
+	await frames(60)
+	ok(stage.part_at(Vector3i(18, 1, 7)) == "stone", "hard blocks do not break")
+	main.stop_play()
+	ok(stage.part_at(Vector3i(3, 4, 7)) == "brick" and not stage.cells[Vector3i(8, 4, 7)].get("used", false), "back in the editor the stage is restored as designed")
+
+func t_items() -> void:
+	arena()
+	put(Vector3i(6, 1, 7), "coin")
+	put(Vector3i(9, 1, 7), "ice")
+	put(Vector3i(12, 1, 7), "fcoin")
+	var h := await play()
+	go(Vector3.RIGHT)
+	await frames(40)
+	go(Vector3.ZERO)
+	ok(h.coins == 1, "walking through a coin collects it")
+	drop_at(h, Vector3(5.5, 1.0, 7.5))
+	h.facing = 0.0
+	await frames(5)
+	await tap("fire", 2)
+	await frames(60)
+	ok(stage.part_at(Vector3i(9, 1, 7)) == "ice", "no fire without the ember core")
+	h.set_power(2)
+	await tap("fire", 2)
+	await frames(60)
+	ok(stage.part_at(Vector3i(9, 1, 7)) == "", "ember shot melts an ice block")
+	await tap("fire", 2)
+	await frames(70)
+	ok(stage.part_at(Vector3i(12, 1, 7)) == "", "ember shot melts a frozen coin")
+	go(Vector3.RIGHT)
+	await frames(80)
+	go(Vector3.ZERO)
+	ok(h.coins == 2, "the thawed coin can be collected")
+	main.stop_play()
+	# enemies
+	arena()
+	put(Vector3i(8, 1, 7), "grub", {"r": 1})
+	put(Vector3i(14, 1, 5), "bramble", {"r": 1})
+	h = await play()
+	var grub: Node3D = null
+	var bramble: Node3D = null
+	for e in main.enemies.get_children():
+		if e.kind == "grub": grub = e
+		else: bramble = e
+	var gz := grub.global_position.z
+	await frames(60)
+	ok(absf(grub.global_position.z - gz) > 0.8, "grub walks on its own (moved %.2f)" % absf(grub.global_position.z - gz))
+	await frames(400)
+	ok(grub.global_position.z > 2.0 and grub.global_position.z < 13.0 and absf(grub.global_position.y - 1.0) < 0.01, "grub turns round at the edge and never falls off")
+	drop_at(h, grub.global_position + Vector3(0, 3.0, 0))
+	await frames(40)
+	ok(not is_instance_valid(grub) or not grub.alive, "stomping a grub defeats it")
+	ok(not h.dead and h.power == 0, "and the hero is unharmed")
+	h.set_power(1)
+	drop_at(h, bramble.global_position + Vector3(0, 3.0, 0))
+	await frames(40)
+	ok(h.power == 0 and bramble.alive and not h.dead, "landing on a bramble hurts (grown hero shrinks)")
+	await frames(110)
+	drop_at(h, bramble.global_position + Vector3(0, 3.5, 0))
+	await frames(3)
+	await tap("twirl", 2)
+	var bounced := false
+	for i in 150:
+		await frames(1)
+		if not bounced:      # steer to stay over the moving bramble, as a player would
+			h.global_position.x = bramble.global_position.x
+			h.global_position.z = bramble.global_position.z
+		if h.velocity.y > 8.0:
+			bounced = true
+	ok(bounced and not h.dead and h.power == 0 and bramble.alive, "a twirl bounces off a bramble with no damage")
+	h.invuln = 0.0
+	drop_at(h, Vector3(3.5, 1.0, 7.5))
+	await frames(20)
+	drop_at(h, bramble.global_position + Vector3(0.5, 0.0, 0))
+	await frames(6)
+	ok(h.dead, "touching a bramble from the side as small hero loses the try")
+	main.stop_play()
+	arena()
+	put(Vector3i(9, 1, 7), "bramble", {"r": 1})
+	put(Vector3i(8, 1, 8), "stone")
+	put(Vector3i(8, 1, 6), "stone")
+	put(Vector3i(10, 1, 8), "stone")
+	put(Vector3i(10, 1, 6), "stone")
+	put(Vector3i(9, 1, 8), "stone")
+	put(Vector3i(9, 1, 6), "stone")
+	put(Vector3i(15, 1, 7), "goal")
+	h = await play()
+	h.set_power(2)
+	h.facing = 0.0
+	await frames(3)
+	await tap("fire", 2)
+	await frames(60)
+	ok(main.enemies.get_child_count() == 0, "ember shot burns an enemy")
+	go(Vector3.RIGHT)
+	await frames(140)
+	ok(h.won, "reaching the goal beacon clears the stage")
+	await frames(10)
+	main.stop_play()
+
+func t_demo() -> void:
+	Demo.build(stage)
+	ok(stage.find_part("start").size() == 1 and stage.find_part("goal").size() == 1, "sample stage has a start and a goal")
+	var h := await play()
+	var route := [Vector3(4.5, 0, 21.5), Vector3(45.5, 0, 21.5), Vector3(45.5, 0, 17.5), Vector3(36.5, 0, 17.5)]
+	var wp := 0
+	var held := 0
+	for i in 2400:
+		if h.won or h.dead or wp >= route.size():
+			break
+		var to: Vector3 = route[wp] - h.global_position
+		to.y = 0
+		if to.length() < 0.35:
+			wp += 1
+			continue
+		go(to.normalized())
+		if h.is_on_floor() and h.is_on_wall() and held == 0:
+			Ctl.press("jump")
+			held = 14
+		if held > 0:
+			held -= 1
+			if held == 0:
+				Ctl.release("jump")
+		await frames(1)
+	ok(h.won, "a scripted hero plays the sample stage from start to goal (coins %d)" % h.coins)
+	if not h.won:
+		print("    stopped at ", h.global_position, " waypoint ", wp, " dead ", h.dead)
+	go(Vector3.ZERO)
+	main.stop_play()

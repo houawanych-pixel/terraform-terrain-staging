@@ -1,0 +1,296 @@
+extends CharacterBody3D
+## The playable hero: free 3D movement relative to the camera.
+
+const MeshLib = preload("res://scripts/mesh_lib.gd")
+const RUN := 6.5
+const GRAV := 32.0
+const JUMP := 12.5
+const TWIRL_JUMP := 14.5
+
+signal died
+signal reached_goal
+signal hud_changed
+signal fired(pos: Vector3, dir: Vector3)
+
+var stage: Node3D
+var cam_yaw := 0.0
+var power := 0            # 0 small, 1 grown, 2 ember
+var coins := 0
+var twirling := 0.0        # above 0 for the whole time a twirl is in the air
+var float_t := 0.0         # how long the twirl still slows the fall
+var twirl_air_ready := true
+var pounding := false
+var pound_stall := 0.0
+var invuln := 0.0
+var stomp_grace := 0.0
+var fire_cd := 0.0
+var facing := 0.0
+var dead := false
+var won := false
+var _jump_buf := 0.0
+var _coyote := 0.0
+var _jump_cut := true
+var _spin := 0.0
+var _shape: CapsuleShape3D
+var _col: CollisionShape3D
+var _model: Node3D
+var _anim: AnimationPlayer
+var _shadow: MeshInstance3D
+var _pivot: Node3D
+var _snd := {}
+
+func _ready() -> void:
+	floor_max_angle = deg_to_rad(50)
+	floor_snap_length = 0.3
+	_shape = CapsuleShape3D.new()
+	_shape.radius = 0.3
+	_col = CollisionShape3D.new()
+	_col.shape = _shape
+	add_child(_col)
+	_pivot = Node3D.new()
+	add_child(_pivot)
+	var scn: PackedScene = load("res://assets/character.glb")
+	if scn != null:
+		_model = scn.instantiate()
+		_pivot.add_child(_model)
+		_model.rotation.y = PI / 2   # model faces +Z; our forward is +X
+		_anim = _find_anim(_model)
+	_shadow = MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(0.9, 0.9)
+	q.orientation = PlaneMesh.FACE_Y
+	_shadow.mesh = q
+	var sm := StandardMaterial3D.new()
+	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var g := GradientTexture2D.new()
+	g.fill = GradientTexture2D.FILL_RADIAL
+	g.fill_from = Vector2(0.5, 0.5)
+	g.fill_to = Vector2(0.5, 0.0)
+	var gr := Gradient.new()
+	gr.set_color(0, Color(0, 0, 0, 0.55))
+	gr.set_color(1, Color(0, 0, 0, 0))
+	g.gradient = gr
+	sm.albedo_texture = g
+	_shadow.material_override = sm
+	_shadow.top_level = true
+	add_child(_shadow)
+	for s in ["jump", "coin", "break", "land"]:
+		var p := AudioStreamPlayer.new()
+		p.stream = load("res://assets/%s.ogg" % s)
+		p.volume_db = -8
+		add_child(p)
+		_snd[s] = p
+	_apply_size()
+
+func _find_anim(n: Node) -> AnimationPlayer:
+	if n is AnimationPlayer:
+		return n
+	for c in n.get_children():
+		var r := _find_anim(c)
+		if r != null:
+			return r
+	return null
+
+func sfx(s: String) -> void:
+	if _snd.has(s) and _snd[s].stream != null:
+		_snd[s].play()
+
+func height() -> float:
+	return 1.0 if power == 0 else 1.5
+
+func _apply_size() -> void:
+	var h := height()
+	_shape.height = h
+	_col.position.y = h * 0.5
+	if _model != null:
+		_model.scale = Vector3.ONE * (1.9 if power == 0 else 2.8)
+	hud_changed.emit()
+
+func set_power(p: int) -> void:
+	power = p
+	_apply_size()
+
+func feet() -> Vector3:
+	return global_position
+
+func _cell_below() -> Vector3i:
+	return stage.cell_of(global_position + Vector3(0, -0.2, 0))
+
+func _physics_process(dt: float) -> void:
+	if dead or won:
+		return
+	invuln = maxf(0.0, invuln - dt)
+	stomp_grace = maxf(0.0, stomp_grace - dt)
+	fire_cd = maxf(0.0, fire_cd - dt)
+	float_t = maxf(0.0, float_t - dt)
+	_jump_buf = maxf(0.0, _jump_buf - dt)
+	var on_floor := is_on_floor()
+	if on_floor:
+		_coyote = 0.1
+		twirl_air_ready = true
+		twirling = 0.0
+	else:
+		_coyote = maxf(0.0, _coyote - dt)
+	var mv := Ctl.get_move()
+	if mv.length() > 1.0:
+		mv = mv.normalized()
+	var dir := Vector3(mv.x, 0, mv.y).rotated(Vector3.UP, cam_yaw)
+	var below: String = stage.part_at(_cell_below())
+	var icy: bool = on_floor and below != "" and Parts.DEFS[below].get("icy", false)
+	var hv := Vector3(velocity.x, 0, velocity.z)
+	var vy := velocity.y
+	if pounding:
+		hv = Vector3.ZERO
+	elif icy:
+		hv = hv.move_toward(dir * RUN, (7.0 if dir.length() > 0.05 else 2.0) * dt)
+	else:
+		hv = hv.move_toward(dir * RUN, (48.0 if on_floor else 22.0) * dt)
+	if dir.length() > 0.05 and not pounding:
+		facing = lerp_angle(facing, atan2(-dir.z, dir.x), minf(1.0, 14.0 * dt))
+
+	if Ctl.take("jump"):
+		_jump_buf = 0.12
+	if _jump_buf > 0.0 and not pounding:
+		if _coyote > 0.0:
+			vy = JUMP
+			_jump_cut = true
+			_jump_buf = 0.0
+			_coyote = 0.0
+			sfx("jump")
+		elif is_on_wall_only():
+			var n := get_wall_normal()
+			n.y = 0
+			n = n.normalized()
+			hv = n * 7.5
+			vy = JUMP
+			_jump_cut = false
+			facing = atan2(-n.z, n.x)
+			_jump_buf = 0.0
+			sfx("jump")
+	if Ctl.take("twirl") and not pounding:
+		if on_floor:
+			vy = TWIRL_JUMP
+			twirling = 1.0
+			float_t = 1.3
+			_jump_cut = false
+			_coyote = 0.0
+			sfx("jump")
+		elif twirl_air_ready:
+			twirl_air_ready = false
+			twirling = 1.0
+			float_t = 0.8
+			vy = maxf(vy, 4.0)
+	if Ctl.take("pound") and not on_floor and not pounding:
+		pounding = true
+		pound_stall = 0.16
+		twirling = 0.0
+	if Ctl.take("fire") and power == 2 and fire_cd <= 0.0:
+		fire_cd = 0.35
+		var f := Vector3(cos(facing), 0, -sin(facing))
+		fired.emit(global_position + Vector3(0, height() * 0.6, 0) + f * 0.5, f)
+
+	var g := GRAV
+	if twirling > 0.0 and float_t > 0.0 and vy < 0.0:
+		g *= 0.42
+	if vy > 0.0 and _jump_cut and not Ctl.held["jump"]:
+		g *= 2.4
+	if pounding:
+		if pound_stall > 0.0:
+			pound_stall -= dt
+			vy = 0.0
+			g = 0.0
+		else:
+			vy = -26.0
+			g = 0.0
+	vy -= g * dt
+	vy = maxf(vy, -30.0)
+	var rising := vy > 0.0
+	velocity = Vector3(hv.x, vy, hv.z)
+	move_and_slide()
+
+	if rising and is_on_ceiling():
+		for i in get_slide_collision_count():
+			var col := get_slide_collision(i)
+			if col.get_normal().y < -0.7:
+				stage.hit_from_below(stage.cell_of(col.get_position() + Vector3(0, 0.1, 0)), power > 0)
+				break
+		velocity.y = minf(velocity.y, -1.0)
+	if is_on_floor():
+		if pounding:
+			var c := _cell_below()
+			if stage.pound(c, power > 0):
+				velocity.y = -20.0     # keep smashing down through bricks
+			else:
+				pounding = false
+				velocity.y = 4.5
+				stage.fx.emit("pound", global_position)
+				sfx("land")
+		elif not on_floor and vy < -6.0:
+			sfx("land")
+	if global_position.y < -8.0:
+		die()
+	_animate(dt, hv)
+
+func _animate(dt: float, hv: Vector3) -> void:
+	if twirling > 0.0:
+		_spin += dt * 26.0
+	else:
+		_spin = 0.0
+	_pivot.rotation.y = facing + _spin
+	_pivot.visible = invuln <= 0.0 or fmod(invuln, 0.16) > 0.08
+	if _anim != null:
+		var want := "idle"
+		if not is_on_floor():
+			want = "jump"
+		elif hv.length() > 0.6:
+			want = "walk"
+		if _anim.has_animation(want) and _anim.current_animation != want:
+			_anim.play(want, 0.12)
+		_anim.speed_scale = clampf(hv.length() / 3.0, 0.8, 2.4) if want == "walk" else 1.0
+	var fy: float = stage.floor_below(global_position + Vector3(0, 0.3, 0))
+	_shadow.visible = fy > -50.0
+	_shadow.global_position = Vector3(global_position.x, fy + 0.03, global_position.z)
+	var k := clampf(1.0 - (global_position.y - fy) * 0.08, 0.4, 1.0) * (1.0 if power == 0 else 1.4)
+	_shadow.scale = Vector3(k, 1, k)
+
+func bounce(strong := false) -> void:
+	velocity.y = 13.5 if (strong or Ctl.held["jump"]) else 9.5
+	_jump_cut = false
+	pounding = false
+	stomp_grace = 0.25
+	twirl_air_ready = true
+
+func hurt(from: Vector3) -> void:
+	if invuln > 0.0 or dead or won:
+		return
+	if power == 0:
+		die()
+		return
+	set_power(power - 1)
+	invuln = 1.6
+	var away := global_position - from
+	away.y = 0
+	away = away.normalized() if away.length() > 0.01 else Vector3.RIGHT
+	velocity = away * 6.0 + Vector3(0, 7.0, 0)
+	pounding = false
+
+func die() -> void:
+	if dead:
+		return
+	dead = true
+	_pivot.visible = false
+	_shadow.visible = false
+	died.emit()
+
+func add_coin() -> void:
+	coins += 1
+	sfx("coin")
+	hud_changed.emit()
+
+func win() -> void:
+	if won:
+		return
+	won = true
+	velocity = Vector3.ZERO
+	reached_goal.emit()

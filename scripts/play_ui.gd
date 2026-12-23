@@ -1,0 +1,107 @@
+extends Control
+## Play screen: touch stick on the left, action buttons on the right, drag to turn the camera.
+
+var main: Node3D
+var banner := ""
+var _stick_id := -1
+var _stick_origin := Vector2.ZERO
+var _stick_pos := Vector2.ZERO
+var _cam_id := -1
+var _btn_ids := {}
+var _edit_rect := Rect2(12, 12, 120, 56)
+const BTNS := [["jump", "Jump", Color(0.2, 0.7, 0.4)], ["twirl", "Twirl", Color(0.3, 0.6, 0.95)],
+	["pound", "Pound", Color(0.85, 0.5, 0.2)], ["fire", "Fire", Color(0.9, 0.3, 0.25)]]
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+func _btn_pos(i: int) -> Vector2:
+	var s := size
+	return [Vector2(s.x - 110, s.y - 100), Vector2(s.x - 220, s.y - 70), Vector2(s.x - 80, s.y - 215), Vector2(s.x - 200, s.y - 185)][i]
+
+func _input(event: InputEvent) -> void:
+	if not visible:
+		return
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			var p: Vector2 = event.position
+			if _edit_rect.has_point(p):
+				main.stop_play()
+				get_viewport().set_input_as_handled()
+				return
+			for i in BTNS.size():
+				if p.distance_to(_btn_pos(i)) < 52:
+					_btn_ids[event.index] = BTNS[i][0]
+					Ctl.press(BTNS[i][0])
+					queue_redraw()
+					return
+			if p.x < size.x * 0.42 and p.y > size.y * 0.3 and _stick_id == -1:
+				_stick_id = event.index
+				_stick_origin = p
+				_stick_pos = p
+				Ctl.touch_active = true
+				Ctl.touch_move = Vector2.ZERO
+			elif _cam_id == -1:
+				_cam_id = event.index
+		else:
+			if event.index == _stick_id:
+				_stick_id = -1
+				Ctl.touch_active = false
+				Ctl.touch_move = Vector2.ZERO
+			elif event.index == _cam_id:
+				_cam_id = -1
+			elif _btn_ids.has(event.index):
+				Ctl.release(_btn_ids[event.index])
+				_btn_ids.erase(event.index)
+		queue_redraw()
+	elif event is InputEventScreenDrag:
+		if event.index == _stick_id:
+			_stick_pos = event.position
+			var v := (_stick_pos - _stick_origin) / 70.0
+			Ctl.touch_move = v.limit_length(1.0)
+			queue_redraw()
+		elif event.index == _cam_id:
+			Ctl.cam_delta += event.relative
+
+func reset() -> void:
+	_stick_id = -1
+	_cam_id = -1
+	_btn_ids.clear()
+	banner = ""
+	queue_redraw()
+
+func _draw() -> void:
+	var f := get_theme_default_font()
+	draw_style_box(_box(Color(0.09, 0.12, 0.19, 0.9)), _edit_rect)
+	draw_string(f, _edit_rect.position + Vector2(0, 36), "EDIT", HORIZONTAL_ALIGNMENT_CENTER, _edit_rect.size.x, 22, Color.WHITE)
+	var hero = main.hero
+	if hero != null:
+		var r := Rect2(size.x * 0.5 - 170, 12, 340, 48)
+		draw_style_box(_box(Color(0.06, 0.08, 0.13, 0.85)), r)
+		var pw: String = ["Small", "Grown", "Ember"][hero.power]
+		draw_string(f, r.position + Vector2(0, 32), "Coins %d     Power: %s" % [hero.coins, pw], HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 20, Color(1, 0.92, 0.6))
+	var base := _stick_origin if _stick_id != -1 else Vector2(150, size.y - 150)
+	draw_circle(base, 72, Color(1, 1, 1, 0.13))
+	draw_arc(base, 72, 0, TAU, 40, Color(1, 1, 1, 0.5), 2.0, true)
+	var knob := base + (Ctl.touch_move * 70.0 if _stick_id != -1 else Vector2.ZERO)
+	draw_circle(knob, 34, Color(0.4, 1.0, 1.0, 0.55))
+	for i in BTNS.size():
+		var on: bool = Ctl.held[BTNS[i][0]]
+		var col: Color = BTNS[i][2]
+		if BTNS[i][0] == "fire" and (hero == null or hero.power < 2):
+			col = Color(0.4, 0.4, 0.45)
+		col.a = 0.9 if on else 0.6
+		draw_circle(_btn_pos(i), 48, col)
+		draw_arc(_btn_pos(i), 48, 0, TAU, 32, Color(1, 1, 1, 0.8), 2.0, true)
+		draw_string(f, _btn_pos(i) + Vector2(-48, 7), BTNS[i][1], HORIZONTAL_ALIGNMENT_CENTER, 96, 18, Color.WHITE)
+	if banner != "":
+		var br := Rect2(size.x * 0.5 - 260, size.y * 0.36, 520, 90)
+		draw_style_box(_box(Color(0.06, 0.08, 0.13, 0.92)), br)
+		draw_string(f, br.position + Vector2(0, 58), banner, HORIZONTAL_ALIGNMENT_CENTER, br.size.x, 40, Color(0.4, 1.0, 1.0))
+
+func _box(c: Color) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = c
+	s.set_corner_radius_all(12)
+	return s
