@@ -408,6 +408,44 @@ static func coin_node() -> Node3D:
 static func prop(part: String, variant := "") -> Node3D:
 	var n := Node3D.new()
 	match part:
+		"spring":
+			n.add_child(_mi(lathe([Vector2(0, -0.5), Vector2(0.34, -0.5), Vector2(0.34, -0.42), Vector2(0, -0.42)], 12), _mat(Color(0.3, 0.32, 0.4), 0.4, 0.0, 0.6)))
+			var coil := Node3D.new()
+			coil.name = "Coil"
+			for i in 4:
+				coil.add_child(_mi(lathe([Vector2(0.2, -0.035), Vector2(0.27, 0.0), Vector2(0.2, 0.035), Vector2(0.2, -0.035)], 12), _mat(Color(0.85, 0.87, 0.92), 0.3, 0.0, 0.8), Vector3(0, -0.36 + i * 0.1, 0)))
+			coil.add_child(_mi(lathe([Vector2(0, 0.02), Vector2(0.36, 0.02), Vector2(0.38, 0.07), Vector2(0.34, 0.12), Vector2(0, 0.13)], 14), _mat(Color(0.95, 0.25, 0.3), 0.4, 0.3)))
+			n.add_child(coil)
+		"checkpoint":
+			n.add_child(_mi(lathe([Vector2(0, -0.5), Vector2(0.26, -0.5), Vector2(0.2, -0.4), Vector2(0.05, -0.36), Vector2(0.04, 1.2), Vector2(0.08, 1.26), Vector2(0, 1.3)], 10), _mat(Color(0.85, 0.87, 0.92), 0.3, 0.0, 0.6)))
+			var flag := _mi(plate([PackedVector2Array([Vector2(0.04, 0.0), Vector2(0.62, 0.17), Vector2(0.04, 0.38)])], 0.03), _mat(Color(0.45, 0.47, 0.55), 0.6), Vector3(0, 0.0, 0))
+			flag.name = "Flag"
+			n.add_child(flag)
+		"lift":
+			var slab := PackedVector2Array([Vector2(-0.5, -0.5), Vector2(0.5, -0.5), Vector2(0.5, 0.5), Vector2(-0.5, 0.5)])
+			n.add_child(_mi(plate([slab], 0.3), _mat(Color(0.95, 0.78, 0.2), 0.5), Vector3(0, 0.35, 0), Vector3(-PI / 2, 0, 0)))
+			var arw := PackedVector2Array([Vector2(0.36, 0), Vector2(0.08, 0.26), Vector2(0.08, 0.1), Vector2(-0.34, 0.1), Vector2(-0.34, -0.1), Vector2(0.08, -0.1), Vector2(0.08, -0.26)])
+			if variant == "up":
+				n.add_child(_mi(plate([arw], 0.02), _mat(Color(0.2, 0.2, 0.25), 0.6), Vector3(0, 0.35, 0.51), Vector3(0, 0, PI / 2), Vector3.ONE * 0.55))
+				n.add_child(_mi(lathe([Vector2(0, -0.14), Vector2(0.14, 0), Vector2(0, 0.14)], 4, false), _mat(Color(0.2, 0.2, 0.25), 0.6), Vector3(0, 0.51, 0), Vector3.ZERO, Vector3(1, 0.1, 1)))
+			else:
+				var an := Node3D.new()
+				an.rotation.y = -maxi(0, Parts.LIFT_DIRS.find(variant)) * PI / 2
+				an.add_child(_mi(plate([arw], 0.02), _mat(Color(0.2, 0.2, 0.25), 0.6), Vector3(0, 0.51, 0), Vector3(-PI / 2, 0, 0)))
+				n.add_child(an)
+		"ladder":
+			var lp := []
+			for sx in [-0.3, 0.24]:
+				lp.append(PackedVector2Array([Vector2(sx, -0.5), Vector2(sx + 0.06, -0.5), Vector2(sx + 0.06, 0.5), Vector2(sx, 0.5)]))
+			for ry in [-0.38, -0.13, 0.12, 0.37]:
+				lp.append(PackedVector2Array([Vector2(-0.24, ry - 0.025), Vector2(0.24, ry - 0.025), Vector2(0.24, ry + 0.025), Vector2(-0.24, ry + 0.025)]))
+			n.add_child(_mi(plate(lp, 0.06), _mat(Color(0.72, 0.5, 0.26), 0.8), Vector3(0.42, 0, 0), Vector3(0, PI / 2, 0)))
+		"updraft":
+			n.add_child(_mi(lathe([Vector2(0, -0.5), Vector2(0.4, -0.5), Vector2(0.34, -0.44), Vector2(0, -0.44)], 12), _mat(Color(0.75, 0.9, 0.95), 0.4, 0.3)))
+			for i in 5:
+				n.add_child(_mi(lathe([Vector2(0.3 + i * 0.03, -0.03), Vector2(0.36 + i * 0.03, 0.0), Vector2(0.3 + i * 0.03, 0.03), Vector2(0.3 + i * 0.03, -0.03)], 12), unlit(Color(0.85, 0.97, 1.0, 0.45 - i * 0.07)), Vector3(0, 0.1 + i * 1.0, 0)))
+		"icicle":
+			n.add_child(_mi(lathe([Vector2(0, -0.5), Vector2(0.06, -0.3), Vector2(0.16, 0.2), Vector2(0.22, 0.5), Vector2(0, 0.5)], 7, false), _mat(Color(0.7, 0.9, 1.0, 0.85), 0.15, 0.2)))
 		"cloud":
 			var cm := _mat(Color(0.97, 0.98, 1.0), 0.9)
 			for q in [Vector3(-0.24, 0.33, -0.22), Vector3(0.25, 0.34, -0.2), Vector3(-0.2, 0.34, 0.24), Vector3(0.22, 0.33, 0.23), Vector3(0, 0.37, 0)]:

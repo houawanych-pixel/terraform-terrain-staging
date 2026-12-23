@@ -21,6 +21,8 @@ const CHARGE_TIME := 0.45
 var coins := 0
 var keys := {}
 var rift_cd := 0.0
+var climbing := false
+var ladder_cd := 0.0
 var twirling := 0.0        # above 0 for the whole time a twirl is in the air
 var float_t := 0.0         # how long the twirl still slows the fall
 var twirl_air_ready := true
@@ -125,6 +127,9 @@ func set_power(p: int) -> void:
 	power = p
 	_apply_size()
 
+func jump_cut_off() -> void:
+	_jump_cut = false
+
 func feet() -> Vector3:
 	return global_position
 
@@ -138,6 +143,7 @@ func _physics_process(dt: float) -> void:
 	stomp_grace = maxf(0.0, stomp_grace - dt)
 	fire_cd = maxf(0.0, fire_cd - dt)
 	rift_cd = maxf(0.0, rift_cd - dt)
+	ladder_cd = maxf(0.0, ladder_cd - dt)
 	float_t = maxf(0.0, float_t - dt)
 	_jump_buf = maxf(0.0, _jump_buf - dt)
 	var on_floor := is_on_floor()
@@ -164,8 +170,27 @@ func _physics_process(dt: float) -> void:
 	if dir.length() > 0.05 and not pounding:
 		facing = lerp_angle(facing, atan2(-dir.z, dir.x), minf(1.0, 14.0 * dt))
 
+	# ladders: push the stick to climb, hang when still, Pound lets go, Jump hops off
+	var was_climbing := climbing
+	climbing = ladder_cd <= 0.0 and not pounding and stage.part_at(stage.cell_of(global_position + Vector3(0, height() * 0.5, 0))) == "ladder"
+	if climbing:
+		hv = dir * RUN * 0.35
+		vy = 4.0 if dir.length() > 0.3 else 0.0
+		twirling = 0.0
+		twirl_air_ready = true
+		_coyote = 0.1
+		if Ctl.take("pound"):
+			climbing = false
+			ladder_cd = 0.5
+			vy = -2.0
+	elif was_climbing and ladder_cd <= 0.0 and dir.length() > 0.3:
+		vy = 7.5          # a little hop off the top rung onto the ledge
+		_jump_cut = false
 	if Ctl.take("jump"):
 		_jump_buf = 0.12
+		if climbing:
+			climbing = false
+			ladder_cd = 0.4
 	if _jump_buf > 0.0 and not pounding:
 		if _coyote > 0.0:
 			vy = JUMP
@@ -214,7 +239,7 @@ func _physics_process(dt: float) -> void:
 		charge = 0.0
 		hud_changed.emit()
 
-	var g := GRAV
+	var g := 0.0 if climbing else GRAV
 	if twirling > 0.0 and float_t > 0.0 and vy < 0.0:
 		g *= 0.42
 	if vy > 0.0 and _jump_cut and not Ctl.held["jump"]:

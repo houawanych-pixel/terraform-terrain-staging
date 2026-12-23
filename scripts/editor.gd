@@ -15,7 +15,7 @@ var active := true
 var tool := "build"
 var part := "ground"
 var turn := 0
-var variant := {"tblock": "red", "box": "coin", "door": "heart", "key": "heart", "rift": "A"}
+var variant := {"lift": "east", "tblock": "red", "box": "coin", "door": "heart", "key": "heart", "rift": "A"}
 var layer := 1
 var depth := 13
 var view := 0
@@ -41,6 +41,9 @@ var _size_lbl: Label
 var _count_lbl: Label
 var _part_btns := {}
 var _cat_btns := {}
+var _rules_panel: PanelContainer
+var _time_btn: Button
+var _need_btn: Button
 var _cat_boxes := {}
 var _pal_btns := {}
 var _arrow_btns := []
@@ -216,6 +219,7 @@ func _build_ui() -> void:
 	_count_lbl.custom_minimum_size = Vector2(104, 0)
 	_count_lbl.add_theme_font_size_override("font_size", 15)
 	th.add_child(_count_lbl)
+	_btn("Rules", _toggle_rules, th, Vector2(74, 64))
 	_btn("New", _new_stage, th, Vector2(70, 64))
 	_btn("Save", _save, th, Vector2(70, 64))
 	_btn("Load", _load, th, Vector2(70, 64))
@@ -308,6 +312,24 @@ func _build_ui() -> void:
 		_arrow_btns.append(b)
 		_panels.append(b)
 
+	_rules_panel = PanelContainer.new()
+	root.add_child(_rules_panel)
+	_rules_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
+	_rules_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_rules_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_panels.append(_rules_panel)
+	var rvb := VBoxContainer.new()
+	_rules_panel.add_child(rvb)
+	var rl := Label.new()
+	rl.text = "Stage rules"
+	rl.add_theme_color_override("font_color", Color(0.4, 1.0, 1.0))
+	rvb.add_child(rl)
+	_time_btn = _btn("", cycle_time, rvb, Vector2(460, 56))
+	_need_btn = _btn("", cycle_need, rvb, Vector2(460, 56))
+	_btn("Done", _toggle_rules, rvb, Vector2(460, 50))
+	_rules_panel.visible = false
+	_rules_refresh()
+
 	_parts_panel = PanelContainer.new()
 	root.add_child(_parts_panel)
 	_parts_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
@@ -371,6 +393,26 @@ func _show_cat(cat: String) -> void:
 	for k in _cat_boxes:
 		_cat_boxes[k].visible = k == cat
 		_cat_btns[k].button_pressed = k == cat
+
+func _toggle_rules() -> void:
+	_rules_panel.visible = not _rules_panel.visible
+	_parts_panel.visible = false
+	_rules_refresh()
+
+func _rules_refresh() -> void:
+	var t := int(stage.rules.get("time", 0))
+	_time_btn.text = "Time limit: " + ("none" if t == 0 else "%d seconds" % t)
+	_need_btn.text = "To clear: " + Parts.NEED_TEXT[stage.rules.get("need", "goal")]
+
+func cycle_time() -> void:
+	var i: int = Parts.TIMES.find(int(stage.rules.get("time", 0)))
+	stage.rules["time"] = Parts.TIMES[(i + 1) % Parts.TIMES.size()]
+	_rules_refresh()
+
+func cycle_need() -> void:
+	var i: int = Parts.NEEDS.find(stage.rules.get("need", "goal"))
+	stage.rules["need"] = Parts.NEEDS[(i + 1) % Parts.NEEDS.size()]
+	_rules_refresh()
 
 func _toggle_parts() -> void:
 	_parts_panel.visible = not _parts_panel.visible
@@ -800,6 +842,7 @@ func select_cell(c: Vector3i) -> void:
 
 func _new_stage() -> void:
 	Demo.flat(stage)
+	stage.rules = {"time": 0, "need": "goal"}
 	undo_stack.clear()
 	sel = null
 	_update_count()

@@ -98,4 +98,10 @@ static func build(st: Node3D) -> void:
 	st.set_cell(Vector3i(38, 0, 29), {"p": "burner", "r": 0})
 	for x in range(30, 36, 2):
 		st.set_cell(Vector3i(x, 1, 27), {"p": "coin", "r": 0})
+	st.set_cell(Vector3i(8, 1, 28), {"p": "checkpoint", "r": 0})
+	_fill(st, Vector3i(27, 1, 27), Vector3i(27, 3, 27), "ladder")
+	st.set_cell(Vector3i(41, 1, 27), {"p": "spring", "r": 0})
+	st.set_cell(Vector3i(43, 1, 29), {"p": "updraft", "r": 0})
+	st.set_cell(Vector3i(44, 1, 26), {"p": "lift", "r": 0, "c": "up"})
+	st.set_cell(Vector3i(40, 1, 30), {"p": "lift", "r": 0, "c": "west"})
 	st.flush()

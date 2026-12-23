@@ -78,6 +78,8 @@ func run(m: Node3D) -> void:
 	await t_batch5()
 	print("== Switch, hidden, cloud, falling, spike, bounce, conveyor, burner ==")
 	await t_blocks7()
+	print("== Spring, checkpoint, lift, ladder, updraft, icicle, stage rules ==")
+	await t_gizmos8()
 	print("== Sample stage ==")
 	await t_demo()
 	print("RESULT: %d passed, %d failed" % [passed, failed])
@@ -861,6 +863,118 @@ func t_blocks7() -> void:
 	await frames(70)
 	ok(h.power == 0, "and burns when the flame comes on")
 	main.stop_play()
+
+func t_gizmos8() -> void:
+	arena()
+	put(Vector3i(8, 1, 7), "spring")
+	put(Vector3i(12, 1, 3), "updraft")
+	put(Vector3i(15, 5, 10), "stone")
+	put(Vector3i(15, 4, 10), "icicle")
+	put(Vector3i(18, 5, 10), "stone")
+	put(Vector3i(18, 4, 10), "icicle")
+	var h := await play()
+	drop_at(h, Vector3(8.5, 2.0, 7.5))
+	var top := 0.0
+	for i in 100:
+		await frames(1)
+		top = maxf(top, h.global_position.y)
+	ok(top > 6.5, "a spring throws the hero high (to %.1f)" % top)
+	drop_at(h, Vector3(12.5, 1.05, 3.5))
+	top = 0.0
+	for i in 100:
+		await frames(1)
+		top = maxf(top, h.global_position.y)
+	ok(top > 5.0, "an updraft lifts the hero (to %.1f)" % top)
+	h.set_power(1)
+	drop_at(h, Vector3(15.5, 1.05, 10.5))
+	await frames(70)
+	ok(h.power == 0 and not h.dead, "an icicle falls on a hero who walks under it")
+	var still := 0
+	for a in main.actors.get_children():
+		if a.get("state") == "hang":
+			still += 1
+	ok(still == 1, "an icicle nobody walks under stays put")
+	main.stop_play()
+	# lifts
+	arena()
+	put(Vector3i(8, 1, 7), "lift", {"c": "east"})
+	put(Vector3i(15, 1, 4), "lift", {"c": "up"})
+	h = await play()
+	drop_at(h, Vector3(8.5, 2.1, 7.5))
+	while fposmod(main.play_t, 6.0) > 0.1:
+		await frames(1)
+	drop_at(h, Vector3(8.5, 2.05, 7.5))
+	await frames(180)
+	ok(absf(h.global_position.x - 12.5) < 0.5 and absf(h.global_position.y - 2.0) < 0.1, "a moving lift carries the hero 4 blocks sideways (x %.1f, y %.1f)" % [h.global_position.x, h.global_position.y])
+	while fposmod(main.play_t, 6.0) > 0.1:
+		await frames(1)
+	drop_at(h, Vector3(15.5, 2.05, 4.5))
+	await frames(180)
+	ok(absf(h.global_position.y - 6.0) < 0.2, "an up-and-down lift raises him 4 blocks (y %.1f)" % h.global_position.y)
+	main.stop_play()
+	# ladder
+	arena()
+	for y in range(1, 5):
+		put(Vector3i(6, y, 7), "ladder")
+		for x in range(7, 14):
+			put(Vector3i(x, y, 7), "stone")
+	h = await play()
+	drop_at(h, Vector3(6.4, 2.5, 7.5))
+	await frames(30)
+	ok(absf(h.global_position.y - 2.5) < 0.1, "the hero hangs on a ladder without falling")
+	go(Vector3.RIGHT)
+	await frames(85)
+	go(Vector3.ZERO)
+	await frames(20)
+	ok(absf(h.global_position.y - 5.0) < 0.1 and h.global_position.x > 7.0 and h.global_position.x < 14.0, "pushing the stick climbs it and steps off on top (x %.1f, y %.1f)" % [h.global_position.x, h.global_position.y])
+	drop_at(h, Vector3(6.4, 3.5, 7.5))
+	await frames(5)
+	await tap("pound", 2)
+	await frames(40)
+	ok(h.global_position.y < 1.2, "Pound lets go of the ladder")
+	main.stop_play()
+	# checkpoint
+	arena()
+	put(Vector3i(12, 1, 7), "checkpoint")
+	h = await play()
+	drop_at(h, Vector3(12.5, 1.05, 7.5))
+	await frames(6)
+	ok(main.checkpoint != null, "touching a checkpoint flag sets it")
+	drop_at(h, Vector3(18.5, 1.05, 10.5))
+	h.die()
+	await frames(100)
+	h = main.hero
+	ok(h != null and not h.dead and absf(h.global_position.x - 12.5) < 0.6, "after a fall the hero restarts at the checkpoint, not the start pad")
+	main.stop_play()
+	ok(main.checkpoint == null, "going back to the editor clears the checkpoint")
+	# stage rules
+	arena()
+	put(Vector3i(6, 1, 4), "coin")
+	put(Vector3i(10, 1, 4), "goal")
+	ed.cycle_need()
+	ok(stage.rules["need"] == "coins", "the Rules panel sets what clears the stage")
+	ed.cycle_time()
+	ok(stage.rules["time"] == 60, "and a time limit")
+	var saved: Dictionary = stage.to_data()
+	stage.rules = {"time": 0, "need": "goal"}
+	stage.from_data(saved)
+	ok(stage.rules["need"] == "coins" and stage.rules["time"] == 60, "rules are saved with the stage")
+	h = await play()
+	drop_at(h, Vector3(10.5, 1.05, 4.5))
+	await frames(10)
+	ok(not h.won and main.need_left() == 1, "the goal stays shut while a coin is left")
+	drop_at(h, Vector3(6.5, 1.05, 4.5))
+	await frames(10)
+	drop_at(h, Vector3(10.5, 1.05, 4.5))
+	await frames(10)
+	ok(h.won, "and opens once every coin is collected")
+	main.stop_play()
+	h = await play()
+	main.time_left = 0.3
+	await frames(30)
+	ok(h.dead, "the hero is out when the timer runs down")
+	main.stop_play()
+	stage.rules = {"time": 0, "need": "goal"}
 
 func t_demo() -> void:
 	Demo.build(stage)

@@ -238,6 +238,10 @@ func run(m: Node3D) -> void:
 	h.global_position = Vector3(34.5, 1.05, 8.5)
 	h.facing = 0.3
 	main.cam_yaw = -PI / 2 - 0.25
+	h.global_position = Vector3(38.5, 1.05, 27.5)
+	main.cam_dist = 9.0
+	await pwait(100)
+	await snap("20_gizmos")
 	main.cam_pitch = -0.28
 	main.cam_dist = 8.5
 	await pwait(40)

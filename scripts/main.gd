@@ -22,6 +22,10 @@ var _sw_bricks := []
 var _sw_coins := []
 var _cannons := []
 var play_t := 0.0
+var time_left := 0.0
+var checkpoint = null     # where the hero restarts after touching a checkpoint flag
+var _updrafts := []
+var _need_say := 0.0
 var _fall := {}          # falling blocks: cell -> seconds stood on
 var _respawn := []       # [seconds left, cell]
 var _burners := []       # [cell, flame node]
@@ -180,6 +184,8 @@ func start_play() -> void:
 	stage.begin_play()
 	_cannons.clear()
 	play_t = 0.0
+	time_left = float(stage.rules.get("time", 0))
+	_updrafts.clear()
 	_fall.clear()
 	_respawn.clear()
 	_burners.clear()
@@ -202,7 +208,23 @@ func start_play() -> void:
 	hero.fired.connect(_on_fire)
 	for c in stage.grid:
 		var p: String = stage.grid[c]["p"]
-		if p in ["coin", "grow", "ember", "frost", "goal", "key", "rift", "pswitch"]:
+		if p == "updraft":
+			_updrafts.append(c)
+		elif p == "lift":
+			var lf = preload("res://scripts/lift.gd").new()
+			lf.main = self
+			lf.home = Vector3(c.x + 0.5, c.y + 0.5, c.z + 0.5)
+			var lv: String = stage.grid[c].get("c", "east")
+			lf.dir = Vector3.UP if lv == "up" else Vector3(stage.DIRS[maxi(0, Parts.LIFT_DIRS.find(lv))])
+			actors.add_child(lf)
+			lf.global_position = lf.home
+		elif p == "icicle":
+			var ic = preload("res://scripts/icicle.gd").new()
+			ic.stage = stage
+			ic.hero = hero
+			actors.add_child(ic)
+			ic.global_position = stage.center(c)
+		elif p in ["coin", "grow", "ember", "frost", "goal", "key", "rift", "pswitch", "spring", "checkpoint"]:
 			_spawn_pickup(p, stage.center(c), 0.0, String(stage.grid[c].get("c", "")))
 		elif p == "burner":
 			var fl := MeshLib._mi(MeshLib.lathe([Vector2(0, 0), Vector2(0.24, 0.12), Vector2(0.3, 0.5), Vector2(0.2, 1.3), Vector2(0, 2.0)], 8), MeshLib._mat(Color(1.0, 0.5, 0.1, 0.85), 0.5, 2.5))
@@ -253,6 +275,35 @@ func _fire_cannons(dt: float) -> void:
 		b.global_position = stage.center(c) + Vector3(d) * 0.8
 		_burst(b.global_position, Color(0.8, 0.8, 0.8), 5)
 
+## How many things the stage rule still asks for before the goal opens.
+func need_left() -> int:
+	var need: String = stage.rules.get("need", "goal")
+	var n := 0
+	if need == "coins":
+		for a in actors.get_children():
+			if a.get("kind") == "coin" and not a.taken:
+				n += 1
+		n += stage.find_part("fcoin").size()
+	elif need == "enemies":
+		for e in enemies.get_children():
+			if e.alive:
+				n += 1
+	return n
+
+func say_need() -> void:
+	if _need_say > 0.0:
+		return
+	_need_say = 2.0
+	var need: String = stage.rules.get("need", "goal")
+	play_ui.banner = ("%d coins still to collect" if need == "coins" else "%d enemies still to defeat") % need_left()
+	play_ui.queue_redraw()
+
+func set_checkpoint(flag: Node3D) -> void:
+	for a in actors.get_children():
+		if a.get("kind") == "checkpoint":
+			a.set_flag(a == flag)
+	checkpoint = flag.global_position + Vector3(0, -0.45, 0)
+
 func burner_on() -> bool:
 	return fmod(play_t, 3.0) >= 1.5
 
@@ -260,6 +311,27 @@ func _physics_process(dt: float) -> void:
 	if mode != "play" or hero == null or actors == null:
 		return
 	play_t += dt
+	if _need_say > 0.0:
+		_need_say -= dt
+		if _need_say <= 0.0 and not hero.dead and not hero.won:
+			play_ui.banner = ""
+			play_ui.queue_redraw()
+	if time_left > 0.0 and not hero.dead and not hero.won:
+		var tb := ceili(time_left)
+		time_left -= dt
+		if time_left <= 0.0:
+			time_left = 0.0
+			play_ui.banner = "Time's up"
+			hero.die()
+			play_ui.banner = "Time's up"
+		if ceili(time_left) != tb:
+			play_ui.queue_redraw()
+	# updrafts push the hero up while he is in the column
+	for uc: Vector3i in _updrafts:
+		var hp2 := hero.global_position
+		if absf(hp2.x - uc.x - 0.5) < 0.6 and absf(hp2.z - uc.z - 0.5) < 0.6 and hp2.y >= uc.y - 0.1 and hp2.y < uc.y + 5.0 and not hero.pounding:
+			hero.velocity.y = move_toward(hero.velocity.y, 9.0, 80.0 * dt)
+			hero.twirl_air_ready = true
 	# falling blocks drop a moment after the hero stands on them and come back later
 	if hero.is_on_floor() and not hero.dead:
 		var c: Vector3i = hero._cell_below()
@@ -320,6 +392,7 @@ func stop_play() -> void:
 	if mode != "play":
 		return
 	mode = "edit"
+	checkpoint = null
 	actors.queue_free()
 	actors = null
 	hero = null
@@ -496,8 +569,16 @@ func _process(dt: float) -> void:
 	if _restart_t > 0.0:
 		_restart_t -= dt
 		if _restart_t <= 0.0:
+			var cp = checkpoint
 			stop_play()
 			start_play()
+			if cp != null:
+				checkpoint = cp
+				hero.global_position = cp
+				for a in actors.get_children():
+					if a.get("kind") == "checkpoint" and a.global_position.distance_to(cp) < 1.0:
+						a.set_flag(true)
+				_update_play_cam(1.0)
 	elif _win_t > 0.0:
 		_win_t -= dt
 		if _win_t <= 0.0:

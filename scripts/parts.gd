@@ -5,7 +5,8 @@ const ORDER := ["ground", "slope", "gslope", "stone", "brick", "box", "ice", "po
 	"toggle", "tblock", "hidden", "cloud", "falling", "spikes", "bouncer", "conveyor", "burner",
 	"coin", "fcoin", "grow", "ember", "frost", "key",
 	"grub", "bramble", "scrapbot", "ironcap", "boss",
-	"start", "goal", "rift", "door", "pswitch", "cannon"]
+	"start", "goal", "checkpoint", "rift", "door", "pswitch", "cannon",
+	"spring", "lift", "ladder", "updraft", "icicle"]
 const CATS := ["Terrain", "Items", "Enemies", "Gizmos"]
 const SUITS := ["heart", "spade", "diamond", "club"]
 const SUIT_COL := {"heart": Color(0.88, 0.16, 0.22), "spade": Color(0.30, 0.25, 0.70),
@@ -13,8 +14,13 @@ const SUIT_COL := {"heart": Color(0.88, 0.16, 0.22), "spade": Color(0.30, 0.25, 
 const RIFTS := ["A", "B", "C", "D"]
 const RIFT_COL := {"A": Color(0.2, 0.9, 1.0), "B": Color(1.0, 0.3, 0.85), "C": Color(0.6, 1.0, 0.25), "D": Color(1.0, 0.6, 0.15)}
 ## Parts that come in kinds; the Turn button steps through them.
+const LIFT_DIRS := ["east", "south", "west", "north", "up"]
 const TOGGLE_COL := {"red": Color(0.86, 0.2, 0.22), "blue": Color(0.2, 0.42, 0.9)}
-const VARIANTS := {"tblock": ["red", "blue"], "box": ["coin", "grow", "ember", "frost"], "door": SUITS, "key": SUITS, "rift": RIFTS}
+const VARIANTS := {"lift": LIFT_DIRS, "tblock": ["red", "blue"], "box": ["coin", "grow", "ember", "frost"], "door": SUITS, "key": SUITS, "rift": RIFTS}
+## Stage rules the builder can set.
+const TIMES := [0, 60, 120, 200, 300]
+const NEEDS := ["goal", "coins", "enemies"]
+const NEED_TEXT := {"goal": "Reach the goal", "coins": "Collect every coin, then reach the goal", "enemies": "Defeat every enemy, then reach the goal"}
 const LIMIT_TOTAL := 3000
 const LIMIT_ENEMIES := 60
 
@@ -58,6 +64,12 @@ const DEFS := {
 	"rift": {"name": "Rift gate", "cat": "Gizmos"},
 	"door": {"name": "Key door", "cat": "Gizmos", "solid": true, "col": Color(0.3, 0.3, 0.3)},
 	"pswitch": {"name": "Power switch", "cat": "Gizmos"},
+	"checkpoint": {"name": "Checkpoint flag", "cat": "Gizmos", "note": "you restart here after touching it"},
+	"spring": {"name": "Spring", "cat": "Gizmos", "note": "land on it to fly up"},
+	"lift": {"name": "Moving lift", "cat": "Gizmos", "note": "Turn picks which way it travels"},
+	"ladder": {"name": "Ladder", "cat": "Gizmos", "note": "push the stick to climb, Pound lets go"},
+	"updraft": {"name": "Updraft", "cat": "Gizmos", "note": "wind that lifts you five blocks"},
+	"icicle": {"name": "Icicle", "cat": "Gizmos", "note": "falls when you walk under it"},
 	"cannon": {"name": "Cannon", "cat": "Gizmos", "solid": true, "col": Color(0.2, 0.22, 0.27), "note": "Turn aims it"},
 }
 
@@ -82,6 +94,8 @@ func label(p: String) -> String:
 func variant_label(v: String) -> String:
 	if v == "red" or v == "blue":
 		return v
+	if LIFT_DIRS.has(v):
+		return "moves up and down" if v == "up" else "moves " + v
 	if RIFTS.has(v):
 		return "pair " + v
 	if DEFS.has(v):

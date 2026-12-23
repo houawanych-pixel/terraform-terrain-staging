@@ -14,7 +14,8 @@ signal coin_freed(cell: Vector3i)
 signal power(cell: Vector3i)
 signal toggled
 
-const PLAY_PROPS := ["fcoin", "cannon", "cloud", "tghost"]     # props that stay on screen while playing
+const PLAY_PROPS := ["fcoin", "cannon", "cloud", "tghost", "ladder", "updraft"]     # props that stay on screen while playing
+var rules := {"time": 0, "need": "goal"}     # stage rules: time limit in seconds (0 = none) and what clears it
 var toggle_on := false     # false: red switch blocks are solid, true: blue ones are
 var _flip_frame := -100
 
@@ -115,7 +116,8 @@ func _update_prop(c: Vector3i) -> void:
 		return
 	var n := MeshLib.prop(p, String(d.get("c", "")))
 	n.position = center(c)
-	n.rotation.y = -d.get("r", 0) * PI / 2
+	if p != "lift":
+		n.rotation.y = -d.get("r", 0) * PI / 2
 	_props_root.add_child(n)
 	_props[c] = n
 
@@ -435,10 +437,16 @@ func to_data() -> Dictionary:
 	for c in cells:
 		var d: Dictionary = cells[c]
 		list.append([c.x, c.y, c.z, d["p"], d.get("r", 0), d.get("c", "")])
-	return {"v": 1, "name": "Stage", "cells": list}
+	return {"v": 1, "name": "Stage", "cells": list, "rules": rules}
 
 func from_data(data: Dictionary) -> void:
 	clear_all()
+	rules = {"time": 0, "need": "goal"}
+	var rd = data.get("rules")
+	if typeof(rd) == TYPE_DICTIONARY:
+		rules["time"] = int(rd.get("time", 0))
+		if Parts.NEEDS.has(String(rd.get("need", "goal"))):
+			rules["need"] = String(rd["need"])
 	for e in data.get("cells", []):
 		var d := {"p": String(e[3]), "r": int(e[4])}
 		if String(e[5]) != "":

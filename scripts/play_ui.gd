@@ -106,6 +106,15 @@ func _draw() -> void:
 				var full: bool = bs.hp > i + 0.25
 				var half: bool = bs.hp > i and not full
 				draw_rect(Rect2(br2.position + Vector2(140 + i * 50, 9), Vector2(42, 22)), Color(0.95, 0.3, 0.25) if full else (Color(0.95, 0.6, 0.25) if half else Color(0.25, 0.25, 0.3)))
+		if main.time_left > 0.0 or int(main.stage.rules.get("time", 0)) > 0:
+			var tr := Rect2(size.x - 150, 12, 138, 48)
+			draw_style_box(_box(Color(0.06, 0.08, 0.13, 0.85)), tr)
+			draw_string(f, tr.position + Vector2(0, 32), "Time %d" % ceili(main.time_left), HORIZONTAL_ALIGNMENT_CENTER, tr.size.x, 20, Color(1.0, 0.5, 0.4) if main.time_left < 20.0 else Color.WHITE)
+		var need: String = main.stage.rules.get("need", "goal")
+		if need != "goal":
+			var nr := Rect2(146, 12, 190, 48)
+			draw_style_box(_box(Color(0.06, 0.08, 0.13, 0.85)), nr)
+			draw_string(f, nr.position + Vector2(0, 32), ("Coins left %d" if need == "coins" else "Enemies left %d") % main.need_left(), HORIZONTAL_ALIGNMENT_CENTER, nr.size.x, 18, Color(0.6, 1.0, 0.8))
 		if main.switch_t > 0.0:
 			var sr := Rect2(size.x * 0.5 - 90, 66, 180, 34)
 			draw_style_box(_box(Color(0.1, 0.2, 0.6, 0.9)), sr)

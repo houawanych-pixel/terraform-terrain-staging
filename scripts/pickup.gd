@@ -13,7 +13,15 @@ var stage: Node3D
 var rise := 0.0          # set when popping out of a box
 var taken := false
 var _t := 0.0
+var _spring_t := 0.0
 var _base := Vector3.ZERO
+
+## Raises the flag (and lowers it again when another checkpoint takes over).
+func set_flag(up: bool) -> void:
+	var f: MeshInstance3D = get_child(0).get_node("Flag")
+	f.position.y = 0.82 if up else 0.0
+	f.material_override = MeshLib._mat(Color(0.2, 0.9, 0.4) if up else Color(0.45, 0.47, 0.55), 0.6, 0.6 if up else 0.0)
+	pressed = up
 
 func _ready() -> void:
 	add_child(MeshLib.prop(kind, variant))
@@ -27,8 +35,10 @@ func _process(dt: float) -> void:
 		_base.y += s
 	if kind == "rift":
 		get_child(0).get_node("Spin").rotation.z += dt * 1.5
-	elif kind == "pswitch":
-		pass
+	elif kind in ["pswitch", "spring", "checkpoint"]:
+		if kind == "spring" and _spring_t > 0.0:
+			_spring_t -= dt
+			get_child(0).get_node("Coil").scale.y = 1.0 + sin(_spring_t * 22.0) * _spring_t * 1.6
 	elif kind != "goal":
 		rotation.y += dt * 2.5
 		position = _base + Vector3(0, sin(_t * 3.0) * 0.06, 0)
@@ -38,7 +48,10 @@ func _process(dt: float) -> void:
 	var c := global_position
 	if kind == "goal":
 		if Vector2(hp.x - c.x, hp.z - c.z).length() < 0.8 and absf(hero.global_position.y - (c.y - 0.5)) < 1.6:
-			hero.win()
+			if main.need_left() == 0:
+				hero.win()
+			else:
+				main.say_need()
 		return
 	if kind == "rift":
 		var flat := Vector2(hero.global_position.x - c.x, hero.global_position.z - c.z).length()
@@ -56,6 +69,23 @@ func _process(dt: float) -> void:
 				hero.velocity = Vector3.ZERO
 				stage.fx.emit("rift", other.global_position)
 				hero.sfx("jump")
+		return
+	if kind == "spring":
+		var fs := Vector2(hero.global_position.x - c.x, hero.global_position.z - c.z).length()
+		var sy: float = hero.global_position.y - (c.y - 0.5)
+		if fs < 0.62 and sy > 0.1 and sy < 0.8 and hero.velocity.y <= 0.5:
+			hero.velocity.y = 21.0
+			hero.pounding = false
+			hero.twirl_air_ready = true
+			hero.jump_cut_off()
+			hero.sfx("jump")
+			_spring_t = 0.5
+		return
+	if kind == "checkpoint":
+		if not pressed and Vector2(hero.global_position.x - c.x, hero.global_position.z - c.z).length() < 0.8 and absf(hero.global_position.y - (c.y - 0.5)) < 1.6:
+			pressed = true
+			main.set_checkpoint(self)
+			hero.sfx("coin")
 		return
 	if kind == "pswitch":
 		if pressed:
