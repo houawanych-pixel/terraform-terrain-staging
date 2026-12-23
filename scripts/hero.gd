@@ -139,6 +139,9 @@ func _physics_process(dt: float) -> void:
 	fire_cd = maxf(0.0, fire_cd - dt)
 	rift_cd = maxf(0.0, rift_cd - dt)
 	ladder_cd = maxf(0.0, ladder_cd - dt)
+	if shield_t > 0.0 and shield_t - dt <= 0.0:
+		sfx("shield_end")
+		hud_changed.emit()
 	shield_t = maxf(0.0, shield_t - dt)
 	float_t = maxf(0.0, float_t - dt)
 	_jump_buf = maxf(0.0, _jump_buf - dt)
@@ -227,13 +230,17 @@ func _physics_process(dt: float) -> void:
 		var was := charge >= CHARGE_TIME
 		charge += dt
 		if charge >= CHARGE_TIME and not was:
+			sfx("charge")
 			hud_changed.emit()
 	if Ctl.take_release("fire"):
 		if (power == 2 or power == 3) and fire_cd <= 0.0:
 			fire_cd = 0.35
 			var f := Vector3(cos(facing), 0, -sin(facing))
 			fired.emit(global_position + Vector3(0, height() * 0.6, 0) + f * 0.5, f, "ember" if power == 2 else "frost", charge >= CHARGE_TIME)
-			sfx("shot" if power == 2 else "frost")
+			if charge >= CHARGE_TIME:
+				sfx("ember_blast" if power == 2 else "frost_blast")
+			else:
+				sfx("shot" if power == 2 else "frost")
 		charge = 0.0
 		hud_changed.emit()
 
@@ -292,7 +299,7 @@ func _physics_process(dt: float) -> void:
 		_jump_cut = false
 		twirl_air_ready = true
 		_coyote = 0.0
-		sfx("spring")
+		sfx("boing")
 	elif is_on_floor():
 		if pounding:
 			var c := _cell_below()
@@ -354,7 +361,7 @@ func _try_doors() -> void:
 
 func add_key(suit: String) -> void:
 	keys[suit] = int(keys.get(suit, 0)) + 1
-	sfx("coin")
+	sfx("pickup")
 	hud_changed.emit()
 
 func bounce(strong := false) -> void:

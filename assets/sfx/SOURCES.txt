@@ -1,8 +1,6 @@
 Sound sources
-All files here were cut down (trimmed, mono, levelled) from the owner's own Homelancer sound library (HL_SFX/new):
-stomp=punch_hit_1, hurt=punch_hit_2, twirl=saber_swing_1, pound=table_slam_1, shot=rifle_semi_1, frost=teleport_dash_1,
-spring=teleport_dash_2, powerup=power_charge_1, rift=instant_teleport_3, door=transform_1, checkpoint=transform_2,
-switch=kick_block_1, kick=kick_block_2, bosshit=mech_fist_hit_1, bossdown=asteroid_big_blast_1, quake=thrown_crash_1,
-cannon=asteroid_collide_3, shatter=asteroid_shatter_1, clear=warp_jump_1, fail=lights_dying_1,
-amb_meadow=ocean_waves_1, amb_desert=sandstorm_1, amb_snow=open_wind_1, amb_night=derelict_ambience_1, amb_lava=thruster_roar_1.
-jump, coin, break and land (in assets/) are from the Kenney starter kit (CC0).
+Effects (55): made with ElevenLabs sound effects on 23 Dec 2026 for this game, then trimmed, made mono and levelled.
+The untouched originals are in Google Drive: "Homelancer SFX (ElevenLabs MP3)" > "Terraform Terrain Staging - Sounds (ElevenLabs MP3)",
+named tts_<name>.mp3. Game names that differ: shot = tts_ember_shot, frost = tts_frost_shot, break = tts_brick.
+Background sounds (5): cut from the owner's Homelancer sound library (HL_SFX/new):
+amb_meadow = ocean_waves_1, amb_desert = sandstorm_1, amb_snow = open_wind_1, amb_night = derelict_ambience_1, amb_lava = thruster_roar_1.

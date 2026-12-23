@@ -129,12 +129,14 @@ func _physics_process(dt: float) -> void:
 					if state_t <= 0.0:
 						state = "dash"
 						state_t = 1.6
+						Sfx.play("dash", -6.0)
 						_dash = d
 				"dash":
 					moving = true
 					if _blocked(p, _dash, false):
 						state = "stun"
 						state_t = 1.8
+						Sfx.play("stun", -6.0)
 						stage.fx.emit("pound", p + _dash + Vector3(0, 1, 0))
 					elif not stage.walkable(stage.cell_of(p + _dash * 1.0 + Vector3(0, -0.4, 0))) or state_t <= 0.0:
 						state = "rest"
@@ -170,6 +172,7 @@ func _physics_process(dt: float) -> void:
 					b.vel = d * 5.0
 					get_parent().get_parent().add_child(b)
 					b.global_position = p + d * 1.1 + Vector3(0, 0.6, 0)
+					Sfx.play("cannon", -8.0)
 		"flyer":
 			vy = 0.0
 			if seen:

@@ -33,6 +33,7 @@ var _need_say := 0.0
 var _fall := {}          # falling blocks: cell -> seconds stood on
 var _respawn := []       # [seconds left, cell]
 var _burners := []       # [cell, flame node]
+var _burn_was := false
 var _boss_shown := -1.0
 var _turn_hint: Label
 var _restart_t := -1.0
@@ -203,6 +204,7 @@ func start_play() -> void:
 	if mode == "play":
 		return
 	mode = "play"
+	Sfx.play("ui_play")
 	stage.save_file(editor.SAVE_PATH.replace("stage1", "autosave"))
 	editor.set_active(false)
 	Ctl.clear()
@@ -370,6 +372,8 @@ func _physics_process(dt: float) -> void:
 			play_ui.banner = "Time's up"
 		if ceili(time_left) != tb:
 			play_ui.queue_redraw()
+			if time_left > 0.0 and time_left <= 10.0:
+				Sfx.play("tick")
 	# updrafts push the hero up while he is in the column
 	for uc: Vector3i in _updrafts:
 		var hp2 := hero.global_position
@@ -383,6 +387,7 @@ func _physics_process(dt: float) -> void:
 			_fall[c] = float(_fall.get(c, 0.0)) + dt
 			if _fall[c] >= 0.45:
 				_fall.erase(c)
+				Sfx.play("falling")
 				stage.set_cell(c, null)
 				_respawn.append([4.0, c])
 				if not headless:
@@ -401,6 +406,12 @@ func _physics_process(dt: float) -> void:
 				_respawn.remove_at(i)
 	# burners
 	var on := burner_on()
+	if on and not _burn_was and not _burners.is_empty():
+		for b in _burners:
+			if hero.global_position.distance_to(stage.center(b[0])) < 12.0:
+				Sfx.play("burner", -10.0)
+				break
+	_burn_was = on
 	for b in _burners:
 		var bc: Vector3i = b[0]
 		var live: bool = on and stage.part_at(bc) == "burner"
@@ -467,6 +478,7 @@ func _on_box_item(kind: String, c: Vector3i) -> void:
 		_burst(stage.center(c) + Vector3(0, 0.9, 0), Color(1.0, 0.8, 0.2), 8)
 	else:
 		_spawn_pickup(kind, stage.center(c) + Vector3(0, 0.2, 0), 0.85)
+		Sfx.play("pickup")
 
 ## The other gate of the same pair (the next one round if there are more than two).
 func rift_partner(gate: Node3D) -> Node3D:
@@ -551,14 +563,17 @@ func _on_fx(kind: String, pos: Vector3) -> void:
 				hero.sfx("break")
 		"melt":
 			_burst(pos, Color(0.7, 0.9, 1.0), 12)
-			Sfx.play("shatter", -12.0)
+			Sfx.play("sizzle", -10.0)
+		"shatter":
+			_burst(pos, Color(0.8, 0.95, 1.0), 14)
+			Sfx.play("shatter")
 		"pound":
 			_burst(pos, Color(0.9, 0.9, 0.85), 10)
 		"spark":
 			_burst(pos, Color(1.0, 0.95, 0.5), 8)
 		"power":
 			_burst(pos, Color(1.0, 0.86, 0.2), 20)
-			Sfx.play("quake")
+			Sfx.play("powblock")
 			if hero != null:
 				hero.sfx("break")
 		"door":
@@ -567,6 +582,7 @@ func _on_fx(kind: String, pos: Vector3) -> void:
 			_burst(pos, Color(0.6, 0.9, 1.0), 12)
 		"bump":
 			_burst(pos + Vector3(0, -0.5, 0), Color(1, 1, 1), 4)
+			Sfx.play("bump")
 
 func _burst(pos: Vector3, col: Color, n: int) -> void:
 	if headless:

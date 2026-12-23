@@ -89,6 +89,7 @@ func _physics_process(dt: float) -> void:
 		if down_t <= 0.0:
 			_vis.scale = Vector3.ONE
 			_vis.position.y = 0.5
+			Sfx.play("rebuild")
 	if base != null:
 		if is_instance_valid(base) and base.alive and base.shell == "":
 			global_position = base.global_position + Vector3(0, base.tall(), 0)
@@ -117,7 +118,10 @@ func _physics_process(dt: float) -> void:
 			if _active() and hero != null and not hero.dead:
 				var to := hero.global_position + Vector3(0, 0.3, 0) - p
 				var look := Vector3(cos(hero.facing), 0, -sin(hero.facing))
+				var was_hiding := hiding
 				hiding = look.dot(Vector3(-to.x, 0, -to.z).normalized()) > 0.25
+				if was_hiding and not hiding and to.length() < 14.0:
+					Sfx.play("ghost", -12.0)
 				if not hiding and to.length() > 0.3 and to.length() < 14.0:
 					p += to.normalized() * float(props()["speed"]) * dt
 					turn = 0
@@ -129,6 +133,8 @@ func _physics_process(dt: float) -> void:
 				if hero != null:
 					near = Vector2(hero.global_position.x - p.x, hero.global_position.z - p.z).length() < 1.3 and up < 0.1
 				var want := 1.0 if (fmod(_t, 3.2) > 1.6 and not near) else 0.0
+				if up < 0.9 and move_toward(up, want, dt * 2.5) >= 0.9 and hero != null and hero.global_position.distance_to(p) < 9.0:
+					Sfx.play("bite", -10.0)
 				up = move_toward(up, want, dt * 2.5)
 				var head := _vis.get_node_or_null("Head")
 				if head != null:
@@ -251,7 +257,7 @@ func _touch_hero() -> void:
 	if frozen_t > 0.0:
 		if from_above:        # a frozen enemy shatters under a stomp
 			hero.bounce()
-			stage.fx.emit("melt", global_position + Vector3(0, 0.5, 0))
+			stage.fx.emit("shatter", global_position + Vector3(0, 0.5, 0))
 			squash()
 		return
 	if down_t > 0.0:
@@ -324,7 +330,7 @@ func hit_by(shot: String) -> bool:
 		return false
 	if shot == "frost":
 		_set_frozen(true)
-		Sfx.play("frost", -12.0)
+		Sfx.play("freeze")
 		return true
 	if frozen_t > 0.0:
 		_set_frozen(false)
@@ -359,7 +365,7 @@ func collapse() -> void:
 	down_t = float(props().get("revive", 4.0))
 	_vis.scale = Vector3(1.25, 0.22, 1.25)
 	_vis.position.y = 0.12
-	Sfx.play("stomp")
+	Sfx.play("clatter")
 	stage.fx.emit("pound", global_position)
 
 func squash() -> void:

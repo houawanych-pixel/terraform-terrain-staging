@@ -34,11 +34,11 @@ func _physics_process(dt: float) -> void:
 			vy -= 30.0 * dt
 			global_position.y += vy * dt
 			if stage.walkable(stage.cell_of(global_position + Vector3(0, -0.45, 0))) or global_position.y < -8.0:
-				stage.fx.emit("melt", global_position)
+				stage.fx.emit("shatter", global_position)
 				queue_free()
 				return
 	if flat < 0.55 and dy > -0.4 and dy < hero.height() + 0.45:
 		hero.hurt(global_position)
 		if state == "fall":
-			stage.fx.emit("melt", global_position)
+			stage.fx.emit("shatter", global_position)
 			queue_free()

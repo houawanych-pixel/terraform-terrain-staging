@@ -396,11 +396,13 @@ func icon_ready(p: String) -> void:
 		_pal_btns[p].expand_icon = true
 
 func _show_cat(cat: String) -> void:
+	Sfx.play("ui_open", -12.0)
 	for k in _cat_boxes:
 		_cat_boxes[k].visible = k == cat
 		_cat_btns[k].button_pressed = k == cat
 
 func _toggle_rules() -> void:
+	Sfx.play("ui_open", -12.0)
 	_rules_panel.visible = not _rules_panel.visible
 	_parts_panel.visible = false
 	_rules_refresh()
@@ -413,6 +415,7 @@ func _rules_refresh() -> void:
 	_sound_btn.text = "Sound: " + ("on" if Sfx.on else "off")
 
 func cycle_time() -> void:
+	Sfx.play("ui_tap", -10.0)
 	var i: int = Parts.TIMES.find(int(stage.rules.get("time", 0)))
 	stage.rules["time"] = Parts.TIMES[(i + 1) % Parts.TIMES.size()]
 	_rules_refresh()
@@ -422,20 +425,24 @@ func toggle_sound() -> void:
 	_rules_refresh()
 
 func cycle_theme() -> void:
+	Sfx.play("ui_tap", -10.0)
 	var i: int = Parts.THEME_LIST.find(stage.rules.get("theme", "meadow"))
 	stage.rules["theme"] = Parts.THEME_LIST[(i + 1) % Parts.THEME_LIST.size()]
 	main.apply_theme()
 	_rules_refresh()
 
 func cycle_need() -> void:
+	Sfx.play("ui_tap", -10.0)
 	var i: int = Parts.NEEDS.find(stage.rules.get("need", "goal"))
 	stage.rules["need"] = Parts.NEEDS[(i + 1) % Parts.NEEDS.size()]
 	_rules_refresh()
 
 func _toggle_parts() -> void:
+	Sfx.play("ui_open", -12.0)
 	_parts_panel.visible = not _parts_panel.visible
 
 func _pick_part(p: String) -> void:
+	Sfx.play("ui_tap", -10.0)
 	part = p
 	if not palette.has(p):
 		palette.push_front(p)
@@ -445,6 +452,8 @@ func _pick_part(p: String) -> void:
 	_refresh_palette()
 
 func _set_tool(t: String) -> void:
+	if t != tool:
+		Sfx.play("ui_tap", -10.0)
 	tool = t
 	for k in _tool_btns:
 		_tool_btns[k].button_pressed = k == t
@@ -505,6 +514,7 @@ func _update_count() -> void:
 ## True when there is room for n more parts; says why not otherwise.
 func _room(n: int, part_name := "") -> bool:
 	if stage.count_parts() + n > Parts.LIMIT_TOTAL:
+		Sfx.play("ui_error")
 		_say("Part limit reached (%d). Erase something first." % Parts.LIMIT_TOTAL)
 		return false
 	if part_name != "" and Parts.DEFS[part_name].get("enemy", false) and stage.count_enemies() + n > Parts.LIMIT_ENEMIES:
@@ -641,6 +651,7 @@ func place(c: Vector3i) -> bool:
 		for o in stage.find_part(part):
 			_put(o, null)
 	_put(c, _data_for(part))
+	Sfx.play("ui_place", -12.0)
 	return true
 
 ## Draws a ramp from a start cell: n cells long, rising in direction dir (0..3), ground filled in under it.
@@ -698,9 +709,11 @@ func erase(c: Vector3i) -> bool:
 	if stage.part_at(c) == "":
 		return false
 	_put(c, null)
+	Sfx.play("ui_erase", -12.0)
 	return true
 
 func undo() -> void:
+	Sfx.play("ui_tap", -10.0)
 	if undo_stack.is_empty():
 		_say("Nothing to undo")
 		return
@@ -782,6 +795,7 @@ func move_sel(d: Vector3i) -> bool:
 	for c: Vector3i in list:
 		var t := c + d
 		if not stage.in_bounds(t) or (stage.part_at(t) != "" and not _in_sel(t)):
+			Sfx.play("ui_error")
 			_say("Can't move there - something is in the way")
 			return false
 	var datas := []
@@ -838,6 +852,7 @@ func _turns(p: String) -> bool:
 	return not Parts.VARIANTS.has(p) or Parts.DEFS[p].get("enemy", false)
 
 func _turn(kind_only := false) -> void:
+	Sfx.play("ui_turn", -10.0)
 	if tool == "move" and sel != null:
 		for c: Vector3i in _sel_cells():
 			var d = stage.cells.get(c)
@@ -880,7 +895,9 @@ func _new_stage() -> void:
 	_say("New empty stage")
 
 func _save() -> void:
-	_say("Saved" if stage.save_file(SAVE_PATH) else "Could not save")
+	var ok: bool = stage.save_file(SAVE_PATH)
+	Sfx.play("ui_save" if ok else "ui_error")
+	_say("Saved" if ok else "Could not save")
 
 func _load() -> void:
 	if stage.load_file(SAVE_PATH):

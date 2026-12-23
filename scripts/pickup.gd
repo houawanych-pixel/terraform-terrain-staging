@@ -108,19 +108,19 @@ func _process(dt: float) -> void:
 			"grow":
 				if hero.power < 1:
 					hero.set_power(1)
-				hero.sfx("powerup")
+				hero.sfx("grow")
 			"ember":
 				hero.set_power(2)
-				hero.sfx("powerup")
+				hero.sfx("ember_get")
 			"frost":
 				hero.set_power(3)
-				hero.sfx("powerup")
+				hero.sfx("frost_get")
 			"glide":
 				hero.set_power(4)
-				hero.sfx("powerup")
+				hero.sfx("glide_get")
 			"shield":
 				hero.shield_t = 12.0
-				hero.sfx("powerup")
+				hero.sfx("shield_get")
 				hero.hud_changed.emit()
 			"key":
 				hero.add_key(variant)

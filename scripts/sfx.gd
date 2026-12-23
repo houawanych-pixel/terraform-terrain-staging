@@ -1,9 +1,13 @@
 extends Node
 ## Every sound in the game goes through here: Sfx.play("stomp"). One background sound per theme.
 
-const NAMES := ["stomp", "hurt", "twirl", "pound", "shot", "frost", "spring", "powerup", "rift", "door", "checkpoint",
-	"switch", "kick", "bosshit", "bossdown", "quake", "cannon", "shatter", "clear", "fail"]
-const OLD := ["jump", "coin", "break", "land"]
+const NAMES := ["jump", "twirl", "land", "pound", "hurt", "fail", "clear",
+	"grow", "ember_get", "frost_get", "glide_get", "shield_get", "shield_end", "pickup",
+	"shot", "charge", "ember_blast", "frost", "frost_blast", "freeze", "shatter", "sizzle",
+	"coin", "break", "bump", "switch", "powblock", "boing", "spring", "burner", "door", "rift", "checkpoint", "cannon", "falling", "tick",
+	"stomp", "kick", "clatter", "rebuild", "bite", "ghost",
+	"bosshit", "bossdown", "quake", "dash", "stun",
+	"ui_tap", "ui_place", "ui_erase", "ui_open", "ui_error", "ui_play", "ui_save", "ui_turn"]
 var on := true
 var counts := {}          # how many times each sound was asked for (used by the tests)
 var _streams := {}
@@ -11,14 +15,11 @@ var _pool := []
 var _next := 0
 var _amb: AudioStreamPlayer
 var _amb_name := ""
+var _last := {}
 
 func _ready() -> void:
 	for n in NAMES:
 		var s = load("res://assets/sfx/%s.mp3" % n)
-		if s != null:
-			_streams[n] = s
-	for n in OLD:
-		var s = load("res://assets/%s.ogg" % n)
 		if s != null:
 			_streams[n] = s
 	for i in 8:
@@ -33,6 +34,10 @@ func has(n: String) -> bool:
 	return _streams.has(n)
 
 func play(n: String, vol := -8.0) -> void:
+	var now := Time.get_ticks_msec()
+	if now - int(_last.get(n, -1000)) < 60:
+		return          # the same sound twice in a blink is just noise
+	_last[n] = now
 	counts[n] = int(counts.get(n, 0)) + 1
 	if not on or not _streams.has(n):
 		return

@@ -323,7 +323,6 @@ func flip() -> void:
 			if d["p"] != want:
 				set_cell(c, {"p": want, "r": 0, "c": d.get("c", "red")})
 	_dirty_vis = true
-	fx.emit("spark", Vector3.ZERO)
 	toggled.emit()
 
 ## Blink blocks: the first and second sets trade places.

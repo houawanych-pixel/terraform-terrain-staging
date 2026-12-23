@@ -1241,17 +1241,52 @@ func t_v10() -> void:
 
 func t_sounds() -> void:
 	var missing := []
-	for n in Sfx.NAMES + Sfx.OLD:
+	for n in Sfx.NAMES:
 		if not Sfx.has(n):
 			missing.append(n)
-	ok(missing.is_empty(), "every sound file loads (%d sounds) %s" % [Sfx.NAMES.size() + Sfx.OLD.size(), str(missing)])
+	ok(missing.is_empty(), "every sound file loads (%d sounds) %s" % [Sfx.NAMES.size(), str(missing)])
 	for th in Parts.THEME_LIST:
 		if not ResourceLoader.exists("res://assets/sfx/amb_%s.mp3" % th):
 			missing.append(th)
 	ok(missing.is_empty(), "every theme has its background sound")
 	# everything the earlier tests did should have asked for its sound
+	# a few sounds need their own little set-up
+	arena()
+	var hh := await play()
+	hh.shield_t = 0.2
+	main.time_left = 2.5
+	await frames(80)
+	main.stop_play()
+	ed._toggle_parts()
+	ed._toggle_parts()
+	ed._save()
+	arena()
+	put(Vector3i(6, 1, 4), "ember")
+	put(Vector3i(14, 1, 9), "boss", {"c": "jumper", "r": 2})
+	ed._group = []
+	ed.erase(Vector3i(6, 0, 12))
+	ed._commit()
+	hh = await play()
+	drop_at(hh, Vector3(6.5, 1.0, 4.5))
+	await frames(6)
+	ok(hh.power == 2 and int(Sfx.counts.get("ember_get", 0)) > 0, "picking up the ember canister plays its flame sound")
+	hh.set_power(3)
+	Ctl.press("fire")
+	await frames(36)
+	Ctl.release("fire")
+	await frames(4)
+	ok(int(Sfx.counts.get("frost_blast", 0)) > 0, "a charged frost shot plays the ice blast")
+	var q0 := int(Sfx.counts.get("quake", 0))
+	drop_at(hh, Vector3(9.5, 1.0, 9.5))
+	for i in 300:
+		await frames(1)
+		hh.invuln = 1.0
+		if int(Sfx.counts.get("quake", 0)) > q0:
+			break
+	ok(int(Sfx.counts.get("quake", 0)) > q0, "the jumper boss landing plays the ground shake")
+	main.stop_play()
 	var silent := []
-	for n in Sfx.NAMES + Sfx.OLD:
+	for n in Sfx.NAMES:
 		if int(Sfx.counts.get(n, 0)) == 0:
 			silent.append(n)
 	ok(silent.is_empty(), "each sound was triggered by its action during the tests %s" % str(silent))
