@@ -23,7 +23,7 @@ var focus := Vector3(13, 1, 13)
 var yaw := 0.55
 var pitch := -0.72
 var dist := 24.0
-var palette := ["ground", "slope", "stone", "brick", "box", "ice", "coin", "fcoin", "grub", "bramble"]
+var palette := ["ground", "slope", "gslope", "stone", "brick", "box", "ice", "coin", "fcoin", "grub"]
 var sel = null
 var undo_stack := []
 var pad_cell := Vector3i(6, 1, 13)
@@ -56,6 +56,10 @@ var _group := []
 var _plane_val := 0
 var _last_cell := Vector3i(-1, -1, -1)
 var _erase_y := 0
+var _ramp_from = null          # where a slope drag started
+var _ramp_len := 0
+var _ramp_dir := -1
+var last_shape = null          # the box around the shape drawn last, ready for Move
 var _g_dist := 0.0
 var _g_mid := Vector2.ZERO
 var _g_ang := 0.0
@@ -376,6 +380,16 @@ func _set_tool(t: String) -> void:
 		_tool_btns[k].button_pressed = k == t
 	if t != "move":
 		sel = null
+	elif sel == null and last_shape != null:
+		# the shape you just drew is picked up straight away
+		var any := false
+		sel = last_shape.duplicate()
+		for c: Vector3i in _sel_cells():
+			if stage.cells.has(c):
+				any = true
+				break
+		if not any:
+			sel = null
 	_ghost.visible = false
 	_drop.visible = false
 	_status_update()
@@ -391,16 +405,16 @@ func _status_update() -> void:
 			s = "Build: " + Parts.label(part)
 			if variant.has(part):
 				s += " (" + Parts.variant_label(variant[part]) + ", Turn changes it)"
-			if Parts.DEFS[part].has("note"):
+			if Parts.DEFS[part].has("note") and not Parts.wedge(part):
 				s += " (" + Parts.DEFS[part]["note"] + ")"
-			s += "  -  tap or drag to place"
+			s += "  -  drag to draw a ramp" if Parts.wedge(part) else "  -  tap or drag to place"
 		"extrude":
 			s = "Extrude  -  tap a face to pull that whole flat area out one block"
 		"erase":
 			s = "Erase  -  tap or drag over parts"
 		"move":
 			if sel == null:
-				s = "Move  -  tap a part to select it"
+				s = "Move  -  tap a part, or drag across a shape, to select it"
 			else:
 				s = "Move  -  arrows move it, Size makes it longer"
 	_status.text = s + "   [" + where + "]"
@@ -558,6 +572,57 @@ func place(c: Vector3i) -> bool:
 			_put(o, null)
 	_put(c, _data_for(part))
 	return true
+
+## Draws a ramp from a start cell: n cells long, rising in direction dir (0..3), ground filled in under it.
+## Used live while a finger drags, so it first takes back what the stroke drew before.
+func draw_ramp(from: Vector3i, dir: int, n: int) -> int:
+	for i in range(_group.size() - 1, -1, -1):
+		stage.set_cell(_group[i][0], _group[i][1])
+	_group = []
+	var step: Vector3i = stage.DIRS[dir]
+	var gentle := part == "gslope"
+	var todo := []
+	for i in n:
+		var rise := (i / 2) if gentle else i
+		var c := from + step * i + Vector3i(0, rise, 0)
+		if not stage.in_bounds(c):
+			break
+		for y in range(from.y, c.y):
+			var u := Vector3i(c.x, y, c.z)
+			if stage.part_at(u) == "":
+				todo.append([u, {"p": "ground", "r": 0}])
+		if stage.part_at(c) == "":
+			var d := {"p": part, "r": dir}
+			if gentle and i % 2 == 1:
+				d["c"] = "hi"
+			todo.append([c, d])
+	if not _room(todo.size()):
+		todo.clear()
+	for e in todo:
+		_put(e[0], e[1])
+	_update_count()
+	return todo.size()
+
+func _ramp_drag(c: Vector3i) -> void:
+	var d: Vector3i = c - _ramp_from
+	if view == 2:
+		d.z = 0
+	var dir := 0
+	var n := 0
+	if absi(d.x) >= absi(d.z):
+		dir = 0 if d.x >= 0 else 2
+		n = absi(d.x) + 1
+	else:
+		dir = 1 if d.z >= 0 else 3
+		n = absi(d.z) + 1
+	if n == 1:
+		dir = turn
+	if n == _ramp_len and dir == _ramp_dir:
+		return
+	_ramp_len = n
+	_ramp_dir = dir
+	draw_ramp(_ramp_from, dir, n)
+	_say("%s: %d long, %d high" % [Parts.label(part), n, ((n + 1) / 2) if part == "gslope" else n])
 
 func erase(c: Vector3i) -> bool:
 	if stage.part_at(c) == "":
@@ -756,8 +821,14 @@ func _stroke_begin(pos: Vector2) -> void:
 				if view != 0 and pk["hit"]:
 					return
 				_plane_val = c[_plane_axis()]
-				place(c)
 				_last_cell = c
+				if Parts.wedge(part):
+					_ramp_from = c
+					_ramp_len = 0
+					_ramp_dir = -1
+					_ramp_drag(c)
+					return
+				place(c)
 				_show_ghost(c)
 		"erase":
 			if pk.get("hit", false):
@@ -770,8 +841,10 @@ func _stroke_begin(pos: Vector2) -> void:
 		"move":
 			if pk.get("hit", false):
 				select_cell(pk["cell"])
+				_last_cell = pk["cell"]
 			else:
 				sel = null
+				_last_cell = Vector3i(-1, -1, -1)
 				_status_update()
 
 func _stroke_move(pos: Vector2) -> void:
@@ -779,10 +852,24 @@ func _stroke_move(pos: Vector2) -> void:
 		"build":
 			var axis := _plane_axis()
 			var c = _pick_plane(pos, axis, (_plane_val + 0.5) if axis == 2 else float(_plane_val))
-			if c != null and c != _last_cell:
+			if c != null and c != _last_cell and _ramp_from != null:
+				_last_cell = c
+				_ramp_drag(c)
+			elif c != null and c != _last_cell:
 				_last_cell = c
 				place(c)
 				_show_ghost(c)
+		"move":
+			# dragging across blocks stretches the selection box over the whole shape
+			var pk := pick(pos)
+			if _last_cell.x >= 0 and pk.get("hit", false) and sel != null:
+				var a: Vector3i = _last_cell
+				var b: Vector3i = pk["cell"]
+				var lo := Vector3i(mini(a.x, b.x), mini(a.y, b.y), mini(a.z, b.z))
+				var hi := Vector3i(maxi(a.x, b.x), maxi(a.y, b.y), maxi(a.z, b.z))
+				if sel["o"] != lo or sel["s"] != hi - lo + Vector3i.ONE:
+					sel = {"o": lo, "s": hi - lo + Vector3i.ONE}
+					_status_update()
 		"erase":
 			var pk := pick(pos)
 			if pk.get("hit", false) and (view != 0 or pk["cell"].y == _erase_y):
@@ -790,6 +877,17 @@ func _stroke_move(pos: Vector2) -> void:
 
 func _stroke_end() -> void:
 	_stroking = false
+	_ramp_from = null
+	if tool == "build" and not _group.is_empty():
+		var lo := Vector3i(999, 999, 999)
+		var hi := Vector3i(-999, -999, -999)
+		for e in _group:
+			if e[2] != null:
+				var c: Vector3i = e[0]
+				lo = Vector3i(mini(lo.x, c.x), mini(lo.y, c.y), mini(lo.z, c.z))
+				hi = Vector3i(maxi(hi.x, c.x), maxi(hi.y, c.y), maxi(hi.z, c.z))
+		if hi.x >= lo.x:
+			last_shape = {"o": lo, "s": hi - lo + Vector3i.ONE}
 	_commit()
 	_ghost.visible = false
 	_drop.visible = false
@@ -798,6 +896,7 @@ func _stroke_cancel() -> void:
 	if not _stroking:
 		return
 	_stroking = false
+	_ramp_from = null
 	for i in range(_group.size() - 1, -1, -1):
 		stage.set_cell(_group[i][0], _group[i][1])
 	_group = []

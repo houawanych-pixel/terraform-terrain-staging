@@ -3,7 +3,7 @@ extends Node3D
 
 const MeshLib = preload("res://scripts/mesh_lib.gd")
 const SIZE := Vector3i(48, 16, 32)
-const VIS := ["ground", "dirt", "slope", "stone", "brick", "box", "box_used", "ice", "powblock", "cannon",
+const VIS := ["ground", "dirt", "slope", "gslope_lo", "gslope_hi", "stone", "brick", "box", "box_used", "ice", "powblock", "cannon",
 	"door_heart", "door_spade", "door_diamond", "door_club"]
 const DIRS := [Vector3i(1, 0, 0), Vector3i(0, 0, 1), Vector3i(-1, 0, 0), Vector3i(0, 0, -1)]
 
@@ -35,7 +35,14 @@ func _ready() -> void:
 		var mmi := MultiMeshInstance3D.new()
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = MeshLib.block_mesh("ground" if p == "slope" else p, p == "slope")
+		if p == "slope":
+			mm.mesh = MeshLib.block_mesh("ground", true)
+		elif p == "gslope_lo":
+			mm.mesh = MeshLib.block_mesh("ground", true, 0.0, 0.5)
+		elif p == "gslope_hi":
+			mm.mesh = MeshLib.block_mesh("ground", true, 0.5, 1.0)
+		else:
+			mm.mesh = MeshLib.block_mesh(p)
 		mmi.multimesh = mm
 		mmi.custom_aabb = AABB(Vector3.ZERO, Vector3(SIZE))
 		add_child(mmi)
@@ -133,7 +140,7 @@ func _rebuild_visuals() -> void:
 				break
 		if buried:
 			continue
-		var v: String = "slope" if p == "slope" else MeshLib.vis_kind(p, d, solid_at(c + Vector3i.UP))
+		var v: String = MeshLib.ramp_kind(p, d) if Parts.wedge(p) else MeshLib.vis_kind(p, d, solid_at(c + Vector3i.UP))
 		lists[v].append(c)
 	drawn_blocks = 0
 	for v in VIS:
@@ -158,10 +165,11 @@ func _rebuild_row(k: Vector2i) -> void:
 		if not Parts.solid(p):
 			x += 1
 			continue
-		if p == "slope":
+		if Parts.wedge(p):
 			var cs := CollisionShape3D.new()
 			var shp := ConvexPolygonShape3D.new()
-			shp.points = MeshLib.wedge_points()
+			var rh := Parts.ramp(p, grid[c])
+			shp.points = MeshLib.wedge_points(rh.x, rh.y)
 			cs.shape = shp
 			cs.transform = Transform3D(Basis(Vector3.UP, -grid[c].get("r", 0) * PI / 2), center(c))
 			body.add_child(cs)
@@ -169,7 +177,7 @@ func _rebuild_row(k: Vector2i) -> void:
 			x += 1
 			continue
 		var x0 := x
-		while x < SIZE.x and Parts.solid(part_at(Vector3i(x, k.x, k.y))) and part_at(Vector3i(x, k.x, k.y)) != "slope":
+		while x < SIZE.x and Parts.solid(part_at(Vector3i(x, k.x, k.y))) and not Parts.wedge(part_at(Vector3i(x, k.x, k.y))):
 			x += 1
 		var n := x - x0
 		if not _box_shape.has(n):
@@ -230,13 +238,14 @@ func floor_below(p: Vector3) -> float:
 	while c.y >= 0:
 		var part := part_at(c)
 		if Parts.solid(part):
-			if part == "slope":
+			if Parts.wedge(part):
 				var r: int = grid[c].get("r", 0)
+				var rh := Parts.ramp(part, grid[c])
 				var f := p.x - c.x
 				if r == 1: f = p.z - c.z
 				elif r == 2: f = 1.0 - (p.x - c.x)
 				elif r == 3: f = 1.0 - (p.z - c.z)
-				return c.y + clampf(f, 0.0, 1.0)
+				return c.y + lerpf(rh.x, rh.y, clampf(f, 0.0, 1.0))
 			return c.y + 1.0
 		c.y -= 1
 	return -100.0

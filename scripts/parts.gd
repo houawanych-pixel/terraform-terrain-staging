@@ -1,7 +1,7 @@
 extends Node
 ## Every part you can place in a stage. One place to add new ones.
 
-const ORDER := ["ground", "slope", "stone", "brick", "box", "ice", "powblock",
+const ORDER := ["ground", "slope", "gslope", "stone", "brick", "box", "ice", "powblock",
 	"coin", "fcoin", "grow", "ember", "frost", "key",
 	"grub", "bramble", "scrapbot", "ironcap", "boss",
 	"start", "goal", "rift", "door", "pswitch", "cannon"]
@@ -19,8 +19,10 @@ const LIMIT_ENEMIES := 60
 const DEFS := {
 	"ground": {"name": "Ground", "cat": "Terrain", "solid": true,
 		"col": Color(0.46, 0.31, 0.19), "top": Color(0.19, 0.42, 0.13)},
-	"slope": {"name": "Slope", "cat": "Terrain", "solid": true, "wedge": true,
-		"col": Color(0.46, 0.31, 0.19), "top": Color(0.19, 0.42, 0.13)},
+	"slope": {"name": "Steep slope", "cat": "Terrain", "solid": true, "wedge": true,
+		"col": Color(0.46, 0.31, 0.19), "top": Color(0.19, 0.42, 0.13), "note": "drag to draw a ramp"},
+	"gslope": {"name": "Gentle slope", "cat": "Terrain", "solid": true, "wedge": true,
+		"col": Color(0.46, 0.31, 0.19), "top": Color(0.19, 0.42, 0.13), "note": "drag to draw a ramp"},
 	"stone": {"name": "Hard block", "cat": "Terrain", "solid": true, "col": Color(0.50, 0.47, 0.45)},
 	"brick": {"name": "Brick", "cat": "Terrain", "solid": true, "col": Color(0.74, 0.36, 0.22), "breaks": true},
 	"box": {"name": "Spark box", "cat": "Terrain", "solid": true, "col": Color(0.13, 0.62, 0.66)},
@@ -52,6 +54,15 @@ func solid(p: String) -> bool:
 
 func opaque_cube(p: String) -> bool:
 	return p != "" and DEFS[p].get("solid", false) and not DEFS[p].get("clear", false) and not DEFS[p].get("wedge", false)
+
+func wedge(p: String) -> bool:
+	return p != "" and DEFS[p].get("wedge", false)
+
+## Height of a ramp piece at its low and high end (0..1 of a block).
+func ramp(p: String, d: Dictionary) -> Vector2:
+	if p == "gslope":
+		return Vector2(0.5, 1.0) if d.get("c", "") == "hi" else Vector2(0.0, 0.5)
+	return Vector2(0.0, 1.0)
 
 func label(p: String) -> String:
 	return DEFS[p]["name"]

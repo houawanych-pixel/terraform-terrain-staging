@@ -177,8 +177,8 @@ static func _side_uv(p: Vector3, n: Vector3) -> Vector2:
 	return Vector2(u + 0.5, 0.5 - p.y)
 
 ## Plain cube (or wedge) with three surfaces: top, sides, bottom, each with its flat image.
-static func block_mesh(kind: String, is_wedge := false) -> ArrayMesh:
-	var key := "mesh_%s_%s" % [kind, is_wedge]
+static func block_mesh(kind: String, is_wedge := false, y0 := 0.0, y1 := 1.0) -> ArrayMesh:
+	var key := "mesh_%s_%s_%s_%s" % [kind, is_wedge, y0, y1]
 	if _cache.has(key):
 		return _cache[key]
 	var mesh := ArrayMesh.new()
@@ -199,33 +199,49 @@ static func block_mesh(kind: String, is_wedge := false) -> ArrayMesh:
 					var ps := [n * h - t * h + Vector3.UP * h, n * h + t * h + Vector3.UP * h, n * h + t * h - Vector3.UP * h, n * h - t * h - Vector3.UP * h]
 					_flat(st, ps, n, [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)])
 		else:
-			var a := Vector3(-h, -h, -h); var b := Vector3(h, -h, -h); var c := Vector3(h, h, -h)
-			var a2 := Vector3(-h, -h, h); var b2 := Vector3(h, -h, h); var c2 := Vector3(h, h, h)
+			# a ramp that is y0 high at its low end (-X) and y1 high at its high end (+X)
+			var a := Vector3(-h, -h, -h); var b := Vector3(h, -h, -h); var c := Vector3(h, y1 - h, -h); var d := Vector3(-h, y0 - h, -h)
+			var a2 := Vector3(-h, -h, h); var b2 := Vector3(h, -h, h); var c2 := Vector3(h, y1 - h, h); var d2 := Vector3(-h, y0 - h, h)
 			if face == 0:
-				_flat(st, [a, a2, c2, c], Vector3(-1, 1, 0).normalized(), [Vector2(0, 0), Vector2(0, 1), Vector2(1, 1), Vector2(1, 0)])
+				_flat(st, [d, d2, c2, c], Vector3(y0 - y1, 1, 0).normalized(), [Vector2(0, 0), Vector2(0, 1), Vector2(1, 1), Vector2(1, 0)])
 			elif face == 2:
 				_flat(st, [a, b, b2, a2], Vector3.DOWN, [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)])
 			else:
 				_flat(st, [b, c, c2, b2], Vector3.RIGHT, [_side_uv(b, Vector3.RIGHT), _side_uv(c, Vector3.RIGHT), _side_uv(c2, Vector3.RIGHT), _side_uv(b2, Vector3.RIGHT)])
-				_flat(st, [a, b, c], Vector3.FORWARD, [_side_uv(a, Vector3.FORWARD), _side_uv(b, Vector3.FORWARD), _side_uv(c, Vector3.FORWARD)])
-				_flat(st, [a2, b2, c2], Vector3.BACK, [_side_uv(a2, Vector3.BACK), _side_uv(b2, Vector3.BACK), _side_uv(c2, Vector3.BACK)])
+				if y0 > 0.0:
+					_flat(st, [a2, d2, d, a], Vector3.LEFT, [_side_uv(a2, Vector3.LEFT), _side_uv(d2, Vector3.LEFT), _side_uv(d, Vector3.LEFT), _side_uv(a, Vector3.LEFT)])
+					_flat(st, [a, b, c, d], Vector3.FORWARD, [_side_uv(a, Vector3.FORWARD), _side_uv(b, Vector3.FORWARD), _side_uv(c, Vector3.FORWARD), _side_uv(d, Vector3.FORWARD)])
+					_flat(st, [a2, b2, c2, d2], Vector3.BACK, [_side_uv(a2, Vector3.BACK), _side_uv(b2, Vector3.BACK), _side_uv(c2, Vector3.BACK), _side_uv(d2, Vector3.BACK)])
+				else:
+					_flat(st, [a, b, c], Vector3.FORWARD, [_side_uv(a, Vector3.FORWARD), _side_uv(b, Vector3.FORWARD), _side_uv(c, Vector3.FORWARD)])
+					_flat(st, [a2, b2, c2], Vector3.BACK, [_side_uv(a2, Vector3.BACK), _side_uv(b2, Vector3.BACK), _side_uv(c2, Vector3.BACK)])
 		st.commit(mesh)
-		# wedge sides are plain dirt so the grass fringe does not run along the slanted edge
+		# ramp sides are plain dirt so the grass fringe does not run along the slanted edge
 		var mk := "dirt" if (is_wedge and face == 1) else kind
 		mesh.surface_set_material(face, block_mat(mk, face))
 	_cache[key] = mesh
 	return mesh
 
-static func wedge_points() -> PackedVector3Array:
-	return PackedVector3Array([Vector3(-0.5, -0.5, -0.5), Vector3(0.5, -0.5, -0.5), Vector3(0.5, 0.5, -0.5),
-		Vector3(-0.5, -0.5, 0.5), Vector3(0.5, -0.5, 0.5), Vector3(0.5, 0.5, 0.5)])
+static func wedge_points(y0 := 0.0, y1 := 1.0) -> PackedVector3Array:
+	var pts := PackedVector3Array([Vector3(-0.5, -0.5, -0.5), Vector3(0.5, -0.5, -0.5), Vector3(0.5, y1 - 0.5, -0.5),
+		Vector3(-0.5, -0.5, 0.5), Vector3(0.5, -0.5, 0.5), Vector3(0.5, y1 - 0.5, 0.5)])
+	if y0 > 0.0:
+		pts.append(Vector3(-0.5, y0 - 0.5, -0.5))
+		pts.append(Vector3(-0.5, y0 - 0.5, 0.5))
+	return pts
+
+## Which shared model a ramp piece uses.
+static func ramp_kind(part: String, data: Dictionary) -> String:
+	if part == "gslope":
+		return "gslope_hi" if data.get("c", "") == "hi" else "gslope_lo"
+	return "slope"
 
 ## Which image set a placed part wears.
 static func vis_kind(part: String, data: Dictionary = {}, covered := false) -> String:
 	match part:
 		"ground":
 			return "dirt" if covered else "ground"
-		"slope":
+		"slope", "gslope":
 			return "ground"
 		"box":
 			return "box_used" if data.get("used", false) else "box"
@@ -465,8 +481,15 @@ static func display(part: String, variant := "") -> Node3D:
 		var n := prop(part) if part in ["fcoin", "cannon"] else Node3D.new()
 		var data := {"c": variant} if variant != "" else {}
 		var mi := MeshInstance3D.new()
-		mi.mesh = block_mesh(vis_kind(part, data), Parts.DEFS[part].get("wedge", false))
+		var rh := Parts.ramp(part, data)
+		mi.mesh = block_mesh(vis_kind(part, data), Parts.wedge(part), rh.x, rh.y)
 		n.add_child(mi)
+		if part == "gslope" and variant == "":
+			# the icon and ghost show the pair, low piece and high piece
+			var m2 := MeshInstance3D.new()
+			m2.mesh = block_mesh("ground", true, 0.5, 1.0)
+			m2.position.x = 1.0
+			n.add_child(m2)
 		return n
 	return prop(part, variant)
 

@@ -32,6 +32,10 @@ static func build(st: Node3D) -> void:
 	_fill(st, Vector3i(14, 1, 11), Vector3i(14, 1, 14), "slope")
 	_fill(st, Vector3i(18, 2, 10), Vector3i(22, 2, 16), "ground")
 	_fill(st, Vector3i(17, 2, 12), Vector3i(17, 2, 13), "slope")
+	# a gentle ramp up the far side of the hill
+	for z in [16, 17]:
+		st.set_cell(Vector3i(23, 1, z), {"p": "gslope", "r": 2, "c": "hi"})
+		st.set_cell(Vector3i(24, 1, z), {"p": "gslope", "r": 2})
 	st.set_cell(Vector3i(16, 2, 17), {"p": "bramble", "r": 0})
 	for z in range(11, 16):
 		st.set_cell(Vector3i(20, 3, z), {"p": "coin", "r": 0})

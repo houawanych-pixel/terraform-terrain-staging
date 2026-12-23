@@ -108,6 +108,30 @@ func t_editor() -> void:
 	ed.place(Vector3i(9, 1, 9))
 	ed._commit()
 	ok(stage.find_part("start").size() == 1, "only one start pad at a time")
+	# drawing ramps by dragging
+	stage.clear_all()
+	ed.part = "slope"
+	ed._group = []
+	ed.draw_ramp(Vector3i(5, 1, 5), 0, 4)
+	ed._commit()
+	ok(stage.part_at(Vector3i(5, 1, 5)) == "slope" and stage.part_at(Vector3i(8, 4, 5)) == "slope", "dragging a steep slope draws a ramp: 4 long, 4 high")
+	ok(stage.part_at(Vector3i(8, 1, 5)) == "ground" and stage.part_at(Vector3i(8, 3, 5)) == "ground" and stage.part_at(Vector3i(6, 1, 5)) == "ground", "the ramp is filled in with ground underneath")
+	ed.undo()
+	ok(stage.cells.is_empty(), "one undo takes the whole ramp back")
+	ed.part = "gslope"
+	ed._group = []
+	ed.draw_ramp(Vector3i(5, 1, 5), 1, 6)
+	ok(stage.part_at(Vector3i(5, 3, 10)) == "gslope" and stage.cells[Vector3i(5, 3, 10)].get("c", "") == "hi" and stage.cells[Vector3i(5, 3, 9)].get("c", "") == "" and stage.cells[Vector3i(5, 1, 5)]["r"] == 1, "a gentle slope rises one block every two: 6 long, 3 high, turned the way you drag")
+	ed.draw_ramp(Vector3i(5, 1, 5), 1, 2)
+	ed._commit()
+	ok(stage.cells.size() == 2, "dragging back makes the ramp shorter again (%d parts)" % stage.cells.size())
+	ed.last_shape = {"o": Vector3i(5, 1, 5), "s": Vector3i(1, 1, 2)}
+	ed._set_tool("move")
+	ok(ed.sel != null and ed.sel["s"] == Vector3i(1, 1, 2), "pressing Move picks up the shape you just drew")
+	ok(ed.move_sel(Vector3i(0, 2, 0)) and stage.part_at(Vector3i(5, 3, 6)) == "gslope", "and the arrows move the whole shape")
+	ed._set_tool("build")
+	ed.last_shape = null
+	stage.clear_all()
 	ed.part = "slope"
 	ed.turn = 0
 	ed._turn()
@@ -281,6 +305,20 @@ func t_moves() -> void:
 	go(Vector3.ZERO)
 	await frames(10)
 	ok(absf(h.global_position.y - 2.0) < 0.06 and h.global_position.x > 9.0, "walks up a slope onto the higher ground")
+	main.stop_play()
+	# gentle slope
+	arena()
+	put(Vector3i(7, 1, 7), "gslope")
+	put(Vector3i(8, 1, 7), "gslope", {"c": "hi"})
+	for x in range(9, 14):
+		put(Vector3i(x, 1, 7), "ground")
+	ok(absf(stage.floor_below(Vector3(7.5, 3.0, 7.5)) - 1.25) < 0.01 and absf(stage.floor_below(Vector3(8.5, 3.0, 7.5)) - 1.75) < 0.01, "a gentle slope is half as steep (two pieces to climb one block)")
+	h = await play()
+	go(Vector3.RIGHT)
+	await frames(80)
+	go(Vector3.ZERO)
+	await frames(10)
+	ok(absf(h.global_position.y - 2.0) < 0.06 and h.global_position.x > 9.0, "walks up a gentle slope onto the higher ground")
 	main.stop_play()
 	# ice
 	arena()
