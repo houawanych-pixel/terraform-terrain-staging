@@ -137,6 +137,25 @@ func run(m: Node3D) -> void:
 	touch(Vector2(150, 500), false, 1)
 	await pwait(4)
 	print("E2E touch stick moves the hero and Jump lifts him: ", h.global_position.x - x0 > 2.0, " moved ", snappedf(h.global_position.x - x0, 0.1))
+	# close look at the hero running, from the side and from the front quarter
+	h.global_position = Vector3(6.5, 1.05, 20.5)
+	h.velocity = Vector3.ZERO
+	main.cam_dist = 3.2
+	main.cam_yaw = 0.0
+	main.cam_pitch = -0.15
+	Ctl.test_mode = true
+	Ctl.test_move = Vector2(1, 0)
+	await pwait(26)
+	await snap("10_hero_run_side")
+	main.cam_yaw = PI / 2 - 0.5
+	await pwait(9)
+	await snap("11_hero_run_front")
+	Ctl.test_move = Vector2.ZERO
+	await pwait(30)
+	await snap("12_hero_idle")
+	Ctl.test_mode = false
+	main.cam_dist = 9.5
+	main.cam_pitch = -0.42
 	# stand near the ice pond as ember hero for a look
 	h.global_position = Vector3(22.5, 1.05, 7.5)
 	h.velocity = Vector3.ZERO

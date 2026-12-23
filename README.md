@@ -1,4 +1,4 @@
-# Terraform Terrain Staging v0.1
+# Terraform Terrain Staging v0.2
 
 Build a 3D platform stage, press PLAY, run around in it. Godot 4.3, GL Compatibility renderer.
 
@@ -24,4 +24,7 @@ Open: Godot 4.3 > Import > pick `project.godot` > press F5.
 `godot --headless --path . -- --selftest` runs 59 checks (editor, save/load, every move, block, item and enemy, and a full run of the sample stage).
 
 ## Credits
-Stand-in hero model and sound effects: Kenney Starter Kit 3D Platformer (see assets/KENNEY_LICENSE.md). Everything else is made in code for this project.
+- Hero: the owner's own Hova model (`assets/hero/hl_hova.glb`, Tripo 78-bone rig).
+- Hero animation: baked clips from Quaternius' Universal Animation Library 1 & 2 (CC0), same data and player as chronicle-clash-mg3d (`assets/anim/`).
+- Fallback hero and sound effects: Kenney Starter Kit 3D Platformer (see assets/KENNEY_LICENSE.md).
+- Everything else is made in code for this project.

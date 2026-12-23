@@ -2,6 +2,7 @@ extends CharacterBody3D
 ## The playable hero: free 3D movement relative to the camera.
 
 const MeshLib = preload("res://scripts/mesh_lib.gd")
+const HeroRig = preload("res://scripts/hero_rig.gd")
 const RUN := 6.5
 const GRAV := 32.0
 const JUMP := 12.5
@@ -38,6 +39,7 @@ var _anim: AnimationPlayer
 var _shadow: MeshInstance3D
 var _pivot: Node3D
 var _snd := {}
+var _rig: Node3D
 
 func _ready() -> void:
 	floor_max_angle = deg_to_rad(50)
@@ -49,7 +51,13 @@ func _ready() -> void:
 	add_child(_col)
 	_pivot = Node3D.new()
 	add_child(_pivot)
-	var scn: PackedScene = load("res://assets/character.glb")
+	if HeroRig.available():
+		_rig = HeroRig.new()
+		_pivot.add_child(_rig)
+		if not _rig.setup():
+			_rig.queue_free()
+			_rig = null
+	var scn: PackedScene = load("res://assets/character.glb") if _rig == null else null
 	if scn != null:
 		_model = scn.instantiate()
 		_pivot.add_child(_model)
@@ -103,6 +111,8 @@ func _apply_size() -> void:
 	var h := height()
 	_shape.height = h
 	_col.position.y = h * 0.5
+	if _rig != null:
+		_rig.set_size(h * 1.02)
 	if _model != null:
 		_model.scale = Vector3.ONE * (1.9 if power == 0 else 2.8)
 	hud_changed.emit()
@@ -239,6 +249,8 @@ func _animate(dt: float, hv: Vector3) -> void:
 		_spin = 0.0
 	_pivot.rotation.y = facing + _spin
 	_pivot.visible = invuln <= 0.0 or fmod(invuln, 0.16) > 0.08
+	if _rig != null:
+		_rig.tick(dt, hv.length(), is_on_floor(), pounding)
 	if _anim != null:
 		var want := "idle"
 		if not is_on_floor():
