@@ -63,6 +63,15 @@ func run(m: Node3D) -> void:
 	ed = m.editor
 	Ctl.test_mode = true
 	await frames(3)
+	if OS.get_environment("DBG_AUTO") != "":
+		var parts := OS.get_environment("DBG_AUTO").split(",")
+		var inf: Dictionary = AutoBuild.build(stage, parts[0], int(parts[1]))
+		print(inf["spans"])
+		_trace = true
+		var hh := await bot_run(inf["route"], 1500)
+		print("END ", hh.global_position, " dead ", hh.dead, " won ", hh.won)
+		get_tree().quit(0)
+		return
 	print("== Editor ==")
 	await t_editor()
 	print("== Save and load ==")
@@ -1420,6 +1429,7 @@ func t_rails() -> void:
 	ok(stage.part_at(Vector3i(8, 2, 10)) == "stone", "back in the editor the block is where it was put")
 
 ## A simple runner: heads for the goal, hops gaps, walls and hurting floor. Kept unhurt so only the layout is judged.
+var _trace := false
 func bot_run(route: Array, max_frames: int) -> CharacterBody3D:
 	var h := await play()
 	var wp := 0
@@ -1428,6 +1438,8 @@ func bot_run(route: Array, max_frames: int) -> CharacterBody3D:
 		if h.won or h.dead or wp >= route.size():
 			break
 		h.invuln = 2.0
+		if h.holder != null and h.holder != main:
+			await tap("jump", 2)       # a claw has him: let go
 		var p: Vector3 = h.global_position
 		var to: Vector3 = route[wp] - p
 		to.y = 0
@@ -1444,6 +1456,13 @@ func bot_run(route: Array, max_frames: int) -> CharacterBody3D:
 					jump = true
 				if stage.part_at(stage.cell_of(a) + Vector3i(0, -1, 0)) in ["spikes", "burner"]:
 					jump = true
+			# riding a seesaw or a cart: walk it, don't leap off
+			if stage.floor_below(p + Vector3(0, 0.3, 0)) < p.y - 0.6:
+				jump = h.is_on_wall()
+			# a glass tube mouth just ahead: walk in instead of jumping the gap
+			for d in [0.3, 0.9]:
+				if stage.part_at(stage.cell_of(p + dir * d + Vector3(0, 0.5, 0))) == "tube":
+					jump = false
 			if jump:
 				Ctl.press("jump")
 				held = 16
@@ -1451,6 +1470,8 @@ func bot_run(route: Array, max_frames: int) -> CharacterBody3D:
 			held -= 1
 			if held == 0:
 				Ctl.release("jump")
+		if _trace and i % 4 == 0:
+			print("T ", i, " ", h.global_position.snapped(Vector3(0.01, 0.01, 0.01)), " fl ", h.is_on_floor(), " hold ", h.holder != null, " held ", held)
 		await frames(1)
 	Ctl.release("jump")
 	go(Vector3.ZERO)
@@ -1479,7 +1500,7 @@ func t_auto() -> void:
 	var len_m: int = AutoBuild.build(stage, "medium", 9)["chunks"].size()
 	var len_h: int = AutoBuild.build(stage, "hard", 9)["chunks"].size()
 	ok(len_m > len_e + 3 and len_h > len_m + 3, "Medium is much longer than Easy, and Hard longer again (%d / %d / %d pieces)" % [len_e, len_m, len_h])
-	ok(kinds.size() >= 14, "the middle is put together from many different pieces (%d kinds seen)" % kinds.size())
+	ok(kinds.size() >= 19, "the middle is put together from many different pieces (%d kinds seen)" % kinds.size())
 	var a1: Dictionary = AutoBuild.build(stage, "medium", 77)
 	var d1 := JSON.stringify(stage.to_data())
 	AutoBuild.build(stage, "medium", 78)
@@ -1489,7 +1510,7 @@ func t_auto() -> void:
 	for lv in AutoBuild.LEVELS:
 		var wins := 0
 		var where := ""
-		for sd in [11, 12, 13, 14]:
+		for sd in [11, 12, 13, 14, 15, 16]:
 			if main.mode == "play":
 				main.stop_play()
 			var inf: Dictionary = AutoBuild.build(stage, lv, sd)
@@ -1497,9 +1518,9 @@ func t_auto() -> void:
 			if h.won:
 				wins += 1
 			else:
-				where += " seed %d stopped at %s dead %s;" % [sd, str(h.global_position), str(h.dead)]
+				where += " seed %d stopped at %s dead %s spans %s;" % [sd, str(h.global_position), str(h.dead), str(inf["spans"])]
 			main.stop_play()
-		ok(wins == 4, "a scripted hero can run every %s auto build from start to goal (%d of 4)%s" % [lv, wins, where])
+		ok(wins == 6, "a scripted hero can run every %s auto build from start to goal (%d of 6)%s" % [lv, wins, where])
 	ed.auto_build("hard", 5)
 	ok(ed.last_auto.get("level", "") == "hard" and stage.rules["time"] == 300 and stage.find_part("boss").size() == 1, "the editor's Auto build makes a Hard stage with its time limit")
 

@@ -8,13 +8,13 @@ const NAMES := {"easy": "Easy", "medium": "Medium", "hard": "Hard"}
 const CZ := 16                     # middle line of the path
 const SET := {
 	"easy": {"legs": [16], "half": 3, "gap": 2, "big": 0.0, "foes": [1, 2], "time": 0,
-		"chunks": ["coins", "coins", "boxes", "foes", "foes", "gap", "step_up", "step_down", "spikes", "ice", "pond"],
+		"chunks": ["coins", "coins", "boxes", "foes", "foes", "gap", "step_up", "step_down", "spikes", "ice", "pond", "tube", "cart"],
 		"pool": ["grub", "grub", "shellback", "flit"], "boss": ["stalker"]},
 	"medium": {"legs": [10, 22], "half": 3, "gap": 3, "big": 0.15, "foes": [2, 3], "time": 300,
-		"chunks": ["coins", "boxes", "foes", "foes", "gap", "gap", "step_up", "step_down", "spikes", "ice", "hurdle", "cannon", "bridge", "icicles", "snappers", "pond"],
+		"chunks": ["coins", "boxes", "foes", "foes", "gap", "gap", "step_up", "step_down", "spikes", "ice", "hurdle", "cannon", "bridge", "icicles", "snappers", "pond", "tube", "cart", "seesaw", "claw"],
 		"pool": ["grub", "shellback", "flit", "scrapbot", "ironcap", "bramble"], "boss": ["charger", "jumper"]},
 	"hard": {"legs": [5, 16, 27], "half": 2, "gap": 3, "big": 0.4, "foes": [3, 4], "time": 300,
-		"chunks": ["boxes", "foes", "foes", "foes", "gap", "gap", "step_up", "step_down", "spikes", "spikes", "ice", "hurdle", "cannon", "cannon", "bridge", "bridge", "icicles", "snappers", "burner", "gauntlet", "pond"],
+		"chunks": ["boxes", "foes", "foes", "foes", "gap", "gap", "step_up", "step_down", "spikes", "spikes", "ice", "hurdle", "cannon", "cannon", "bridge", "bridge", "icicles", "snappers", "burner", "gauntlet", "pond", "tube", "cart", "seesaw", "claw"],
 		"pool": ["scrapbot", "ironcap", "bramble", "shellback", "flit", "shade", "lobber", "grub"], "boss": ["gunner", "flyer", "jumper", "charger"]},
 }
 
@@ -65,6 +65,7 @@ static func build(stage: Node3D, level: String, seed_n: int) -> Dictionary:
 	var half: int = cfg["half"]
 	var legs: Array = cfg["legs"]
 	var made := []
+	var spans := []            # [piece, leg, where it starts along the leg, length]
 	var route := []
 	stage.clear_all()
 	stage.rules = {"time": cfg["time"], "need": "goal", "theme": Parts.THEME_LIST[rng.randi() % Parts.THEME_LIST.size()]}
@@ -108,6 +109,7 @@ static func build(stage: Node3D, level: String, seed_n: int) -> Dictionary:
 			elif pick == "step_down":
 				h -= 1
 			made.append(pick)
+			spans.append([pick, li, x, n])
 			last = pick
 			x += n
 		if not final:
@@ -146,7 +148,7 @@ static func build(stage: Node3D, level: String, seed_n: int) -> Dictionary:
 			route.append(Vector3(st.real(Vector3i(36, 0, CZ))) + Vector3(0.5, h + 1, 0.5))
 			route.append(Vector3(st.real(Vector3i(44, 0, CZ))) + Vector3(0.5, h + 1, 0.5))
 	stage.flush()
-	return {"level": level, "seed": seed_n, "chunks": made, "checkpoint": flagged, "route": route, "start": Vector3(3.5, 1, legs[0] + 0.5)}
+	return {"level": level, "seed": seed_n, "chunks": made, "checkpoint": flagged, "spans": spans, "route": route, "start": Vector3(3.5, 1, legs[0] + 0.5)}
 
 ## One piece of the middle. Its first and last columns are always plain floor. Returns its length (0 = does not fit).
 static func _chunk(st, rng: RandomNumberGenerator, cfg: Dictionary, kind: String, x: int, h: int, half: int, end_x: int) -> int:
@@ -245,6 +247,45 @@ static func _chunk(st, rng: RandomNumberGenerator, cfg: Dictionary, kind: String
 			for z in range(CZ - half, CZ + half + 1):
 				if z != CZ and rng.randf() < 0.7:
 					_put(st, Vector3i(x + 2, h + 1, z), "snapper")
+			return 5
+		"tube":
+			# a glass tube that shoots you over a wide gap
+			if room < 10:
+				return 0
+			_floor(st, x, x + 1, h, half)
+			_floor(st, x + 6, x + 9, h, half)      # room to land: the tube throws you a good way
+			for i in range(1, 7):
+				_put(st, Vector3i(x + i, h + 1, CZ), "tube")
+			return 10
+		"cart":
+			# a gap with a rail cart riding back and forth in it
+			if room < 6:
+				return 0
+			_floor(st, x, x, h, half)
+			_floor(st, x + 4, x + 5, h, half)
+			_put(st, Vector3i(x + 1, h, CZ + side), "railcart")
+			_put(st, Vector3i(x + 2, h, CZ + side), "rail")
+			_put(st, Vector3i(x + 3, h, CZ + side), "rail")
+			_put(st, Vector3i(x + 2, h + 2, CZ + side), "coin")
+			return 6
+		"seesaw":
+			# a seesaw on a pillar over a gap
+			if room < 8:
+				return 0
+			_floor(st, x, x, h, half)
+			_floor(st, x + 6, x + 7, h, half)
+			for y in range(0, h + 1):
+				_put(st, Vector3i(x + 3, y, CZ), "stone")
+			_put(st, Vector3i(x + 3, h + 1, CZ), "seesaw")
+			return 8
+		"claw":
+			# a gap with a swinging claw to one side: grab it for a big swing, or just jump
+			if room < 5:
+				return 0
+			_floor(st, x, x, h, half)
+			_floor(st, x + 4, x + 4, h, half)
+			_put(st, Vector3i(x + 2, h + 6, CZ + side), "stone")
+			_put(st, Vector3i(x + 2, h + 5, CZ + side), "claw")
 			return 5
 		"pond":
 			# a dip full of water to wade or swim across
