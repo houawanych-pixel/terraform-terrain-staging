@@ -8,6 +8,8 @@ What a full stage-maker toolbox needs, and where this game stands. Every part he
 - Hero moves: run, jump, twirl (safe on spikes), wall jump, ground pound, bouncing shot (tap), straight shot (hold, then let go), ladder climb, glide
 - Enemies: Grub, Bramble (spiked), Scrap bot (rebuilds), Iron cap (fireproof), Shellback (kick the shell), Flit (flyer), Shade (moves when your back is turned), Snapper (biting plant), Lobber (thrower). Walkers can be big, winged, or stacked on each other.
 - Bosses: five boss types on two rigged mech bodies: black-gold (Stalker, Gunner, Flyer) and blue-gold (Charger, Jumper), 3 stomps each
+- Classic 3D moves: double and triple jump, long jump (crouch + jump while running), backflip (crouch + jump standing), side flip, wall kick, ground pound; Pound held on the ground is a crouch
+- Pinch with two fingers in play to zoom the camera in and out (mouse wheel on a computer)
 - Chase camera in play (swings behind the hero as he runs; CAM button switches Chase / Free; turning it by hand always works)
 - Auto build: Auto button makes a whole stage (Easy one leg, Medium two, Hard three; start, checkpoints, random pieces, boss yard, goal; pieces include glass tubes, rail carts, seesaws, claws and ponds)
 - Water: swim (tap Jump to stroke), coins and enemies can sit under water, ember shots fizzle, frost shots freeze it to ice

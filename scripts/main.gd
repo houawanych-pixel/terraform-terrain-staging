@@ -774,6 +774,10 @@ func _process(dt: float) -> void:
 		if _win_t <= 0.0:
 			stop_play()
 
+## Pinch or mouse wheel in play: closer or farther from the hero.
+func zoom_play(factor: float) -> void:
+	cam_dist = clampf(cam_dist * factor, 4.0, 24.0)
+
 var _cam_target := Vector3.ZERO
 func _update_play_cam(k: float) -> void:
 	var want := hero.global_position + Vector3(0, 1.3, 0)

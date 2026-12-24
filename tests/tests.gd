@@ -64,6 +64,12 @@ func run(m: Node3D) -> void:
 	Ctl.test_mode = true
 	main.cam_chase = false      # the scripted moves are in fixed stage directions
 	await frames(3)
+	if OS.get_environment("ONLY") != "":
+		for nm in OS.get_environment("ONLY").split(","):
+			await call(nm)
+		print("RESULT: %d passed, %d failed" % [passed, failed])
+		get_tree().quit(0)
+		return
 	if OS.get_environment("DBG_AUTO") != "":
 		var parts := OS.get_environment("DBG_AUTO").split(",")
 		var inf: Dictionary = AutoBuild.build(stage, parts[0], int(parts[1]))
@@ -97,6 +103,8 @@ func run(m: Node3D) -> void:
 	await t_v10()
 	print("== Seesaw, swinging claw, rail cart, glass tube ==")
 	await t_v14()
+	print("== Classic 3D moves ==")
+	await t_moves64()
 	print("== Chase camera ==")
 	await t_cam()
 	print("== Water ==")
@@ -1340,6 +1348,88 @@ func t_v14() -> void:
 	ok(rode and h.holder == null and h.global_position.x > 12.8, "walking into a glass tube carries the hero through and shoots him out the far end (x %.1f)" % h.global_position.x)
 	main.stop_play()
 
+## Runs the hero right, jumps, and reports the top of that jump and where it landed.
+func jump_and_measure(h: CharacterBody3D, hold := 20) -> Dictionary:
+	var top: float = h.global_position.y
+	var kind := ""
+	await tap("jump", hold)
+	for i in 140:
+		await frames(1)
+		top = maxf(top, h.global_position.y)
+		if h.move != "":
+			kind = h.move
+		if h.is_on_floor():
+			break
+	return {"top": top, "x": h.global_position.x, "move": kind}
+
+func t_moves64() -> void:
+	Demo.flat(stage)
+	for x in range(2, 46):
+		for z in range(4, 12):
+			put(Vector3i(x, 0, z), "ground")
+	put(Vector3i(3, 1, 7), "start")
+	var h := await play()
+	# triple jump
+	drop_at(h, Vector3(4.5, 1.0, 7.5))
+	await frames(5)
+	go(Vector3.RIGHT)
+	await frames(20)
+	var j1: Dictionary = await jump_and_measure(h)
+	var j2: Dictionary = await jump_and_measure(h)
+	var j3: Dictionary = await jump_and_measure(h)
+	go(Vector3.ZERO)
+	ok(j2["top"] > j1["top"] + 0.4 and j3["top"] > j2["top"] + 0.6 and j3["move"] == "triple", "three timed running jumps climb: jump, double jump, triple jump (%.1f / %.1f / %.1f high)" % [j1["top"] - 1.0, j2["top"] - 1.0, j3["top"] - 1.0])
+	await frames(30)
+	var j4: Dictionary = await jump_and_measure(h)
+	ok(absf(j4["top"] - j1["top"]) < 0.2, "waiting on the ground breaks the chain: the next jump is a plain one")
+	# long jump
+	drop_at(h, Vector3(4.5, 1.0, 7.5))
+	await frames(5)
+	go(Vector3.RIGHT)
+	await frames(25)
+	var x0: float = h.global_position.x
+	var plain: Dictionary = await jump_and_measure(h)
+	var plain_far: float = plain["x"] - x0
+	go(Vector3.ZERO)
+	drop_at(h, Vector3(4.5, 1.0, 7.5))
+	await frames(40)
+	go(Vector3.RIGHT)
+	await frames(25)
+	Ctl.press("pound")
+	await frames(3)
+	ok(h.crouching, "holding Pound on the ground is a crouch")
+	x0 = h.global_position.x
+	var lj: Dictionary = await jump_and_measure(h, 3)
+	Ctl.release("pound")
+	go(Vector3.ZERO)
+	ok(lj["move"] == "long" and lj["x"] - x0 > plain_far + 1.0 and lj["top"] < plain["top"], "crouch while running, then jump: a long jump, lower and farther (%.1f against %.1f)" % [lj["x"] - x0, plain_far])
+	# crouch slides to a stop
+	drop_at(h, Vector3(4.5, 1.0, 7.5))
+	await frames(30)
+	go(Vector3.RIGHT)
+	await frames(25)
+	Ctl.press("pound")
+	await frames(50)
+	ok(Vector2(h.velocity.x, h.velocity.z).length() < 0.5, "a crouch while running slides to a stop")
+	# backflip
+	go(Vector3.ZERO)
+	x0 = h.global_position.x
+	var bf: Dictionary = await jump_and_measure(h, 3)
+	Ctl.release("pound")
+	ok(bf["move"] == "backflip" and bf["top"] - 1.0 > 4.0 and bf["x"] < x0 - 0.5, "crouch standing still, then jump: a backflip, very high and drifting back (%.1f high)" % (bf["top"] - 1.0))
+	# side flip
+	drop_at(h, Vector3(20.5, 1.0, 7.5))
+	await frames(30)
+	go(Vector3.RIGHT)
+	await frames(30)
+	go(Vector3.LEFT)
+	await frames(3)
+	x0 = h.global_position.x
+	var sf: Dictionary = await jump_and_measure(h, 3)
+	go(Vector3.ZERO)
+	ok(sf["move"] == "sideflip" and sf["top"] - 1.0 > 3.5 and sf["x"] < x0, "slam the stick the other way and jump: a side flip, high and back the way you turned (%.1f high)" % (sf["top"] - 1.0))
+	main.stop_play()
+
 func cam_behind(h: CharacterBody3D) -> float:
 	# 1 = the camera sits straight behind the way the hero is moving, -1 = straight in front
 	var off: Vector3 = main.cam.global_position - h.global_position
@@ -1365,6 +1455,42 @@ func t_cam() -> void:
 	var yaw0: float = main.cam_yaw
 	await frames(40)
 	ok(absf(main.cam_yaw - yaw0) < 0.01, "and holds still while he stands")
+	# pinch zoom, with real touch events
+	var ui: Control = main.play_ui
+	var d0: float = main.cam_dist
+	var vs: Vector2 = ui.size
+	var pa := vs * Vector2(0.55, 0.3)
+	var pb := vs * Vector2(0.75, 0.3)
+	for t in [[5, pa], [6, pb]]:
+		var ev := InputEventScreenTouch.new()
+		ev.index = t[0]
+		ev.position = t[1]
+		ev.pressed = true
+		ui._input(ev)
+	var yaw_p: float = main.cam_yaw
+	for i in 10:
+		var dr := InputEventScreenDrag.new()
+		dr.index = 6
+		dr.position = pb + Vector2(12.0 * (i + 1), 0)
+		dr.relative = Vector2(12, 0)
+		ui._input(dr)
+	await frames(2)
+	var d_in: float = main.cam_dist
+	for i in 10:
+		var dr2 := InputEventScreenDrag.new()
+		dr2.index = 6
+		dr2.position = pb + Vector2(120.0 - 20.0 * (i + 1), 0)
+		dr2.relative = Vector2(-20, 0)
+		ui._input(dr2)
+	await frames(2)
+	var d_out: float = main.cam_dist
+	for t in [5, 6]:
+		var up := InputEventScreenTouch.new()
+		up.index = t
+		up.pressed = false
+		ui._input(up)
+	ok(d_in < d0 - 1.0 and d_out > d_in + 1.5 and absf(main.cam_yaw - yaw_p) < 0.01, "two fingers pinch the play camera in and out without turning it (%.1f -> %.1f -> %.1f)" % [d0, d_in, d_out])
+	main.cam_dist = d0
 	main.cam_chase = false
 	drop_at(h, Vector3(10.5, 1.0, 7.5))
 	yaw0 = main.cam_yaw
@@ -1475,6 +1601,7 @@ func bot_run(route: Array, max_frames: int) -> CharacterBody3D:
 		if h.won or h.dead or wp >= route.size():
 			break
 		h.invuln = 2.0
+		h.jump_chain = 0           # the runner only uses plain jumps
 		if h.holder != null and h.holder != main:
 			await tap("jump", 2)       # a claw has him: let go
 		var p: Vector3 = h.global_position

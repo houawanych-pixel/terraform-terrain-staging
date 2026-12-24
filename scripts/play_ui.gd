@@ -8,6 +8,9 @@ var _stick_id := -1
 var _stick_origin := Vector2.ZERO
 var _stick_pos := Vector2.ZERO
 var _cam_id := -1
+var _cam2_id := -1          # a second free finger: the two together pinch to zoom
+var _cam_pos := Vector2.ZERO
+var _cam2_pos := Vector2.ZERO
 var _btn_ids := {}
 var _edit_rect := Rect2(12, 12, 120, 56)
 var _cam_rect := Rect2(142, 12, 150, 56)
@@ -52,13 +55,21 @@ func _input(event: InputEvent) -> void:
 				Ctl.touch_move = Vector2.ZERO
 			elif _cam_id == -1:
 				_cam_id = event.index
+				_cam_pos = p
+			elif _cam2_id == -1:
+				_cam2_id = event.index
+				_cam2_pos = p
 		else:
 			if event.index == _stick_id:
 				_stick_id = -1
 				Ctl.touch_active = false
 				Ctl.touch_move = Vector2.ZERO
 			elif event.index == _cam_id:
-				_cam_id = -1
+				_cam_id = _cam2_id         # the other pinch finger carries on turning the camera
+				_cam_pos = _cam2_pos
+				_cam2_id = -1
+			elif event.index == _cam2_id:
+				_cam2_id = -1
 			elif _btn_ids.has(event.index):
 				Ctl.release(_btn_ids[event.index])
 				_btn_ids.erase(event.index)
@@ -69,12 +80,30 @@ func _input(event: InputEvent) -> void:
 			var v := (_stick_pos - _stick_origin) / 70.0
 			Ctl.touch_move = v.limit_length(1.0)
 			queue_redraw()
-		elif event.index == _cam_id:
-			Ctl.cam_delta += event.relative
+		elif event.index == _cam_id or event.index == _cam2_id:
+			if _cam2_id == -1:
+				_cam_pos = event.position
+				Ctl.cam_delta += event.relative
+			else:
+				# pinch: fingers apart zooms in, together zooms out
+				var before := _cam_pos.distance_to(_cam2_pos)
+				if event.index == _cam_id:
+					_cam_pos = event.position
+				else:
+					_cam2_pos = event.position
+				var after := _cam_pos.distance_to(_cam2_pos)
+				if before > 8.0 and after > 8.0:
+					main.zoom_play(before / after)
+	elif event is InputEventMouseButton and event.pressed:
+		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			main.zoom_play(0.9)
+		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			main.zoom_play(1.1)
 
 func reset() -> void:
 	_stick_id = -1
 	_cam_id = -1
+	_cam2_id = -1
 	_btn_ids.clear()
 	banner = ""
 	queue_redraw()
