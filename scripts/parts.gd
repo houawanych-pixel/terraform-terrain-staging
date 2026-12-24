@@ -26,6 +26,8 @@ const VARIANTS := {"grub": FORMS, "bramble": FORMS, "scrapbot": FORMS, "ironcap"
 const TIMES := [0, 60, 120, 200, 300]
 const NEEDS := ["goal", "coins", "enemies"]
 const NEED_TEXT := {"goal": "Reach the goal", "coins": "Collect every coin, then reach the goal", "enemies": "Defeat every enemy, then reach the goal"}
+## Blocks that turn into moving platforms when set on top of a rail.
+const RAIL_BLOCKS := ["ground", "stone", "brick", "ice", "spikes"]
 const LIMIT_TOTAL := 3000
 const LIMIT_ENEMIES := 60
 
@@ -85,7 +87,7 @@ const DEFS := {
 	"icicle": {"name": "Icicle", "cat": "Gizmos", "note": "falls when you walk under it"},
 	"seesaw": {"name": "Seesaw", "cat": "Gizmos", "note": "a five-block plank that tips under you; Turn sets which way it runs"},
 	"claw": {"name": "Swinging claw", "cat": "Gizmos", "note": "grabs you as it swings, Jump lets go; Turn sets the swing"},
-	"rail": {"name": "Rail", "cat": "Gizmos", "note": "lay a line of these, then put a rail cart on one end"},
+	"rail": {"name": "Rail", "cat": "Gizmos", "note": "lay a line, then put a cart on one end - or set an enemy, item or block on top and it rides"},
 	"railcart": {"name": "Rail cart", "cat": "Gizmos", "note": "rides the rail next to it, there and back"},
 	"tube": {"name": "Glass tube", "cat": "Gizmos", "note": "walk into one end and shoot out the other"},
 	"cannon": {"name": "Cannon", "cat": "Gizmos", "solid": true, "col": Color(0.2, 0.22, 0.27), "note": "Turn aims it"},

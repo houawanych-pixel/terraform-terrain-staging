@@ -87,6 +87,8 @@ func run(m: Node3D) -> void:
 	await t_v10()
 	print("== Seesaw, swinging claw, rail cart, glass tube ==")
 	await t_v14()
+	print("== Rails carry parts ==")
+	await t_rails()
 	print("== Auto build ==")
 	await t_auto()
 	print("== Sounds ==")
@@ -1323,6 +1325,45 @@ func t_v14() -> void:
 	await frames(3)
 	ok(rode and h.holder == null and h.global_position.x > 12.8, "walking into a glass tube carries the hero through and shoots him out the far end (x %.1f)" % h.global_position.x)
 	main.stop_play()
+
+func t_rails() -> void:
+	arena()
+	for x in range(8, 14):
+		put(Vector3i(x, 3, 5), "rail")
+		put(Vector3i(x, 1, 10), "rail")
+	put(Vector3i(8, 4, 5), "grub")
+	put(Vector3i(11, 4, 5), "coin")
+	put(Vector3i(8, 2, 10), "stone")
+	for x in range(15, 19):
+		put(Vector3i(x, 1, 4), "rail")
+	put(Vector3i(15, 2, 4), "spikes")
+	var h := await play()
+	var g := foe("grub")
+	var coin: Node3D = null
+	for a in main.actors.get_children():
+		if a.get("kind") == "coin":
+			coin = a
+	var gx0: float = g.global_position.x
+	var cx0: float = coin.position.x
+	ok(stage.part_at(Vector3i(8, 2, 10)) == "" and stage.cells.has(Vector3i(8, 2, 10)), "a block set on a rail leaves the grid in play (and stays in the design)")
+	drop_at(h, Vector3(8.5, 3.2, 10.5))
+	await frames(60)
+	ok(g.global_position.x > gx0 + 1.5 and absf(g.global_position.y - 4.0) < 0.1 and g.alive, "an enemy set on a rail rides along it (moved %.1f)" % (g.global_position.x - gx0))
+	ok(absf(coin.position.x - cx0) > 1.5, "a coin set on a rail rides along it")
+	ok(h.global_position.x > 10.0 and h.is_on_floor() and absf(h.global_position.y - 3.0) < 0.15, "a block set on a rail becomes a moving platform that carries the hero (x %.1f)" % h.global_position.x)
+	var hp0: int = h.power
+	h.power = 1
+	drop_at(h, Vector3(3.5, 1.0, 3.5))
+	await frames(5)
+	var sp: Node3D = null
+	for a in main.actors.get_children():
+		if a.get("block") == "spikes":
+			sp = a
+	drop_at(h, sp.pos + Vector3(0, 0.9, 0))
+	await frames(12)
+	ok(h.power == 0 or h.invuln > 0.0, "spikes riding a rail still hurt")
+	main.stop_play()
+	ok(stage.part_at(Vector3i(8, 2, 10)) == "stone", "back in the editor the block is where it was put")
 
 ## A simple runner: heads for the goal, hops gaps, walls and hurting floor. Kept unhurt so only the layout is judged.
 func bot_run(route: Array, max_frames: int) -> CharacterBody3D:

@@ -238,8 +238,10 @@ func start_play() -> void:
 	hero.hud_changed.connect(func(): play_ui.queue_redraw())
 	hero.fired.connect(_on_fire)
 	var spawned := {}
+	var rail_jobs := []
 	for c in stage.grid:
 		var p: String = stage.grid[c]["p"]
+		var on_rail: bool = stage.part_at(c + Vector3i.DOWN) == "rail"
 		if p == "updraft":
 			_updrafts.append(c)
 		elif p == "seesaw":
@@ -288,8 +290,12 @@ func start_play() -> void:
 			ic.hero = hero
 			actors.add_child(ic)
 			ic.global_position = stage.center(c)
+		elif p in Parts.RAIL_BLOCKS and on_rail:
+			rail_jobs.append(["block", p, c])
 		elif p in ["coin", "grow", "ember", "frost", "goal", "key", "rift", "pswitch", "spring", "checkpoint", "glide", "shield"]:
-			_spawn_pickup(p, stage.center(c), 0.0, String(stage.grid[c].get("c", "")))
+			var pk := _spawn_pickup(p, stage.center(c), 0.0, String(stage.grid[c].get("c", "")))
+			if on_rail and p in ["coin", "grow", "ember", "frost", "key", "glide", "shield"]:
+				rail_jobs.append(["pickup", pk, c])
 		elif p == "burner":
 			var fl := MeshLib._mi(MeshLib.lathe([Vector2(0, 0), Vector2(0.24, 0.12), Vector2(0.3, 0.5), Vector2(0.2, 1.3), Vector2(0, 2.0)], 8), MeshLib._mat(Color(1.0, 0.5, 0.1, 0.85), 0.5, 2.5))
 			actors.add_child(fl)
@@ -309,6 +315,36 @@ func start_play() -> void:
 			e.global_position = Vector3(c.x + 0.5, c.y, c.z + 0.5)
 			e.home = e.global_position
 			spawned[c] = e
+			if on_rail and p != "boss":
+				rail_jobs.append(["enemy", e, c])
+	# anything set on top of a rail rides along it
+	for job in rail_jobs:
+		var jc: Vector3i = job[2]
+		var one_way: Array = stage.chain(jc + Vector3i.DOWN, "rail")
+		var full: Array = stage.chain(one_way[-1], "rail")
+		var rd = preload("res://scripts/rider.gd").new()
+		rd.main = self
+		rd.hero = hero
+		rd.mode = job[0]
+		var at: int = full.find(jc + Vector3i.DOWN)
+		for i in full.size():
+			rd.path.append(stage.center(full[i]))
+			if i > 0 and i <= at:
+				rd.d0 += rd.path[i - 1].distance_to(rd.path[i])
+		rd.loop = full.size() >= 4 and (full[0] - full[-1]).length_squared() == 1
+		if job[0] == "block":
+			rd.block = job[1]
+			rd.off = Vector3(0, 1.0, 0)
+			stage.set_cell(jc, null)
+		else:
+			rd.target = job[1]
+			rd.off = Vector3(0, 0.5, 0) if job[0] == "enemy" else Vector3(0, 1.0, 0)
+		actors.add_child(rd)
+		rd.global_position = rd.path[at] + rd.off
+		if job[0] == "enemy":
+			job[1].base = rd
+	if not rail_jobs.is_empty():
+		stage.flush()
 	# an enemy placed right on top of another rides on it as a stack
 	for c: Vector3i in spawned:
 		var under = spawned.get(c + Vector3i.DOWN)

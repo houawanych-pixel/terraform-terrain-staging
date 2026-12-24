@@ -7,6 +7,7 @@ var main: Node3D
 var path: Array = []          # world points, cart start first
 var loop := false
 var total := 0.0
+var d0 := 0.0               # how far along the rail it starts
 
 func _ready() -> void:
 	sync_to_physics = true
@@ -17,6 +18,10 @@ func _ready() -> void:
 	cs.position.y = 0.35
 	add_child(cs)
 	add_child(MeshLib.prop("railcart"))
+	_measure()
+
+func _measure() -> void:
+	total = 0.0
 	for i in path.size() - 1:
 		total += path[i].distance_to(path[i + 1])
 	if loop and path.size() > 1:
@@ -25,7 +30,7 @@ func _ready() -> void:
 func point_at(t: float) -> Vector3:
 	if path.size() < 2 or total <= 0.0:
 		return path[0] if not path.is_empty() else global_position
-	var d := t * SPEED
+	var d := t * SPEED + d0
 	if loop:
 		d = fposmod(d, total)
 	else:
