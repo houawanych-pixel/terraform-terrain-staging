@@ -98,12 +98,18 @@ func apply(pose: Dictionary, dt: float, rate := 16.0) -> void:
 		sk.set_bone_pose_rotation(i, (pq.inverse() * r * pq * (rest_q[i] as Quaternion)).normalized())
 
 ## Picks the clip for what the hero is doing and poses the skeleton.
-func tick(dt: float, speed: float, on_floor: bool, pounding: bool) -> void:
+func tick(dt: float, speed: float, on_floor: bool, pounding: bool, state := "", state_t := 0.0) -> void:
 	_t += dt
 	var pose: Dictionary
 	var lift := 0.0
-	if pounding:
+	if pounding or state == "crouch":
 		pose = clips.sample("ual_crouch_idle", _t)
+	elif state == "swim":
+		pose = clips.sample("ual_swim", _t)
+	elif state == "long":
+		pose = clips.sample("ual_slide", minf(state_t + 0.2, clips.length("ual_slide") - 0.05))
+	elif state == "flip":
+		pose = clips.sample("ual_flip_air", minf(state_t * 2.0, clips.length("ual_flip_air") - 0.05))
 	elif not on_floor:
 		_air_t += dt
 		var air: Dictionary = clips.sample("ual_jump_air", _t)

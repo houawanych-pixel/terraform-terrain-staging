@@ -31,6 +31,15 @@ var twirling := 0.0        # above 0 for the whole time a twirl is in the air
 var float_t := 0.0         # how long the twirl still slows the fall
 var twirl_air_ready := true
 var pounding := false
+# classic 3D-platformer moves
+var crouching := false     # holding Pound on the ground
+var move := ""             # the special jump in progress: "long", "backflip", "sideflip" or "triple"
+var jump_chain := 0        # 1 after a jump, 2 after a double jump - the next timed jump goes higher
+var _chain_t := 0.0        # the short moment after landing when the next jump in the chain counts
+var _skid_t := 0.0         # just after slamming the stick the other way
+var _skid_dir := Vector3.ZERO
+var _was_floor := true
+var _move_t := 0.0         # time since the special jump began (drives the flip)
 var pound_stall := 0.0
 var invuln := 0.0
 var stomp_grace := 0.0
@@ -158,8 +167,18 @@ func _physics_process(dt: float) -> void:
 		_coyote = 0.1
 		twirl_air_ready = true
 		twirling = 0.0
+		if not _was_floor:
+			_chain_t = 0.2          # landed: a jump right now carries on the chain
+			move = ""
+		else:
+			_chain_t = maxf(0.0, _chain_t - dt)
+			if _chain_t <= 0.0:
+				jump_chain = 0
 	else:
 		_coyote = maxf(0.0, _coyote - dt)
+		_move_t += dt
+	_was_floor = on_floor
+	_skid_t = maxf(0.0, _skid_t - dt)
 	var mv := Ctl.get_move()
 	if mv.length() > 1.0:
 		mv = mv.normalized()
@@ -176,15 +195,25 @@ func _physics_process(dt: float) -> void:
 		if wet:
 			pounding = false
 			vy = maxf(vy, -6.0)
+	crouching = on_floor and Ctl.held["pound"] and not pounding and not swimming
+	if on_floor and not crouching and hv.length() > 4.5 and dir.length() > 0.5 and dir.normalized().dot(hv.normalized()) < -0.6:
+		_skid_t = 0.25             # stick slammed the other way: a jump now is a side flip
+		_skid_dir = dir.normalized()
 	if pounding:
 		hv = Vector3.ZERO
+	elif crouching:
+		hv = hv.move_toward(Vector3.ZERO, 9.0 * dt)      # slide to a stop
+	elif move == "backflip" and not on_floor and dir.length() < 0.2:
+		pass                                             # keeps drifting back unless steered
+	elif move == "long" and not on_floor:
+		hv = hv.move_toward(hv.normalized() * 11.5 + dir * 1.5, 6.0 * dt)     # a long jump keeps its speed
 	elif swimming:
 		hv = hv.move_toward(dir * RUN * 0.62, 16.0 * dt)
 	elif icy:
 		hv = hv.move_toward(dir * RUN, (7.0 if dir.length() > 0.05 else 2.0) * dt)
 	else:
 		hv = hv.move_toward(dir * RUN, (48.0 if on_floor else 22.0) * dt)
-	if dir.length() > 0.05 and not pounding:
+	if dir.length() > 0.05 and not pounding and not crouching and move != "long":
 		facing = lerp_angle(facing, atan2(-dir.z, dir.x), minf(1.0, 14.0 * dt))
 
 	# ladders: push the stick to climb, hang when still, Pound lets go, Jump hops off
@@ -216,11 +245,49 @@ func _physics_process(dt: float) -> void:
 			_jump_buf = 0.0
 			sfx("swim")
 		elif _coyote > 0.0:
-			vy = JUMP
+			var sp := hv.length()
+			var fwd := Vector3(cos(facing), 0, -sin(facing))
 			_jump_cut = true
+			_move_t = 0.0
+			if crouching and sp > 3.0:
+				# long jump: crouch while running, then jump - low and far
+				move = "long"
+				hv = hv.normalized() * 11.5
+				facing = atan2(-hv.z, hv.x)
+				vy = 9.0
+				_jump_cut = false
+				jump_chain = 0
+			elif crouching:
+				# backflip: crouch standing still, then jump - very high, drifting back
+				move = "backflip"
+				hv = -fwd * 2.5
+				vy = 17.0
+				_jump_cut = false
+				jump_chain = 0
+			elif _skid_t > 0.0:
+				# side flip: turn hard the other way and jump - high, back the way you turned
+				move = "sideflip"
+				hv = _skid_dir * 4.5
+				facing = atan2(-_skid_dir.z, _skid_dir.x)
+				vy = 16.0
+				_jump_cut = false
+				jump_chain = 0
+			elif _chain_t > 0.0 and jump_chain == 2 and sp > 4.0:
+				move = "triple"            # third jump of a running chain: the big one, with a flip
+				vy = 17.0
+				_jump_cut = false
+				jump_chain = 0
+			elif _chain_t > 0.0 and jump_chain == 1 and sp > 2.5:
+				vy = 14.2                  # double jump
+				jump_chain = 2
+			else:
+				vy = JUMP
+				jump_chain = 1
+			crouching = false
+			_skid_t = 0.0
 			_jump_buf = 0.0
 			_coyote = 0.0
-			sfx("jump")
+			sfx("twirl" if move in ["backflip", "sideflip", "triple"] else "jump")
 		elif is_on_wall_only():
 			var n := get_wall_normal()
 			n.y = 0
@@ -274,6 +341,7 @@ func _physics_process(dt: float) -> void:
 	if vy > 0.0 and _jump_cut and not Ctl.held["jump"]:
 		g *= 2.4
 	if pounding:
+		move = ""
 		if pound_stall > 0.0:
 			pound_stall -= dt
 			vy = 0.0
@@ -348,10 +416,30 @@ func _animate(dt: float, hv: Vector3) -> void:
 		_spin += dt * 26.0
 	else:
 		_spin = 0.0
-	_pivot.rotation.y = facing + _spin
+	# flips turn the whole body once round its middle while the flip clip plays
+	var flip := 0.0
+	if not is_on_floor() and move in ["backflip", "sideflip", "triple"]:
+		flip = clampf(_move_t / 0.75, 0.0, 1.0) * TAU
+	var b := Basis(Vector3.UP, facing + _spin)
+	if flip > 0.0:
+		if move == "sideflip":
+			b = b * Basis(Vector3.RIGHT, flip)
+		else:
+			b = b * Basis(Vector3.BACK, flip if move == "backflip" else -flip)
+	var mid_h := Vector3(0, height() * 0.5, 0)
+	_pivot.transform = Transform3D(b, mid_h - b * mid_h)
 	_pivot.visible = invuln <= 0.0 or fmod(invuln, 0.16) > 0.08
 	if _rig != null:
-		_rig.tick(dt, hv.length(), is_on_floor(), pounding)
+		var st := ""
+		if crouching:
+			st = "crouch"
+		elif swimming:
+			st = "swim"
+		elif not is_on_floor() and move == "long":
+			st = "long"
+		elif not is_on_floor() and move != "":
+			st = "flip"
+		_rig.tick(dt, hv.length(), is_on_floor(), pounding, st, _move_t)
 	if _anim != null:
 		var want := "idle"
 		if not is_on_floor():
