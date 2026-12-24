@@ -1,0 +1,7 @@
+Stage and boss music for Terraform Terrain Staging.
+Made with Mureka (V9.6, instrumental) on 24 Dec 2026 from the owner's account, original prompts (no existing songs referenced).
+bright_1, bright_2 - "TTS Bright Stage": upbeat platformer overworld
+dream_1, dream_2   - "TTS Dream Stage": cute dreamy stage theme
+robot_1, robot_2   - "TTS Robot Stage": fast chiptune rock
+boss_1, boss_2     - "TTS Boss Fight": boss battle
+Each is the first 76 seconds of the full track, levelled and faded so it loops. Full originals: Downloads\TTS_Music on the owner's laptop and in his Mureka library.

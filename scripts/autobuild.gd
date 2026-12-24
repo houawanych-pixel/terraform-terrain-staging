@@ -147,6 +147,7 @@ static func build(stage: Node3D, level: String, seed_n: int) -> Dictionary:
 				_put(st, Vector3i(45, h + 1, CZ + 2), "cannon", {"r": 2})
 			route.append(Vector3(st.real(Vector3i(36, 0, CZ))) + Vector3(0.5, h + 1, 0.5))
 			route.append(Vector3(st.real(Vector3i(44, 0, CZ))) + Vector3(0.5, h + 1, 0.5))
+	stage.rules["music"] = ["bright", "dream", "robot"][rng.randi() % 3]
 	stage.flush()
 	return {"level": level, "seed": seed_n, "chunks": made, "checkpoint": flagged, "spans": spans, "route": route, "start": Vector3(3.5, 1, legs[0] + 0.5)}
 

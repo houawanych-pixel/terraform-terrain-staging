@@ -16,6 +16,16 @@ var _next := 0
 var _amb: AudioStreamPlayer
 var _amb_name := ""
 var _last := {}
+# music: two players so the stage track and the boss track can fade into each other
+const MUSIC_STYLES := ["bright", "dream", "robot", "off"]
+const MUSIC_NAMES := {"bright": "Bright", "dream": "Dream", "robot": "Robot", "off": "Off"}
+const MUSIC_VOL := -14.0
+var music_style := ""       # what is playing now ("" = nothing)
+var music_track := ""       # file name of the stage track playing, e.g. "bright_2"
+var boss_on := false
+var _mus: AudioStreamPlayer
+var _boss: AudioStreamPlayer
+var _turn := {}             # which of a style's two tracks is next
 
 func _ready() -> void:
 	for n in NAMES:
@@ -29,6 +39,65 @@ func _ready() -> void:
 	_amb = AudioStreamPlayer.new()
 	_amb.volume_db = -22
 	add_child(_amb)
+	_mus = AudioStreamPlayer.new()
+	add_child(_mus)
+	_boss = AudioStreamPlayer.new()
+	_boss.volume_db = -60
+	add_child(_boss)
+
+static func _song(n: String):
+	var path := "res://assets/music/%s.mp3" % n
+	if not ResourceLoader.exists(path):
+		return null
+	var s = load(path)
+	if s != null:
+		s.loop = true
+	return s
+
+## Starts a stage's music: each style has two tracks and they take turns. "off" or "" stops it.
+func music(style: String) -> void:
+	boss_on = false
+	_boss.stop()
+	_boss.volume_db = -60
+	if style == "" or style == "off":
+		music_style = ""
+		music_track = ""
+		_mus.stop()
+		return
+	var n := int(_turn.get(style, 0)) % 2 + 1
+	_turn[style] = n
+	music_style = style
+	music_track = "%s_%d" % [style, n]
+	var s = _song(music_track)
+	if s == null:
+		s = _song("%s_1" % style)
+	_mus.stream = s
+	_mus.volume_db = MUSIC_VOL
+	if on and s != null:
+		_mus.play()
+
+## Near a boss the boss track takes over; when the boss is gone the stage track comes back.
+func boss_music(v: bool) -> void:
+	if v == boss_on or music_style == "":
+		return
+	boss_on = v
+	if v:
+		var s = _song("boss_%d" % (int(_turn.get("boss", 0)) % 2 + 1))
+		_turn["boss"] = int(_turn.get("boss", 0)) + 1
+		_boss.stream = s
+		if on and s != null:
+			_boss.play()
+
+func _process(dt: float) -> void:
+	if music_style == "":
+		return
+	# cross-fade over about a second
+	var want_boss := MUSIC_VOL if boss_on else -60.0
+	var want_mus := -60.0 if boss_on else MUSIC_VOL
+	_boss.volume_db = move_toward(_boss.volume_db, want_boss, 50.0 * dt)
+	_mus.volume_db = move_toward(_mus.volume_db, want_mus, 50.0 * dt)
+	if not boss_on and _boss.playing and _boss.volume_db <= -59.0:
+		_boss.stop()
 
 func has(n: String) -> bool:
 	return _streams.has(n)
@@ -65,7 +134,12 @@ func set_on(v: bool) -> void:
 	on = v
 	if not on:
 		_amb.stop()
+		_mus.stop()
+		_boss.stop()
 		for p in _pool:
 			p.stop()
-	elif _amb.stream != null:
-		_amb.play()
+	else:
+		if _amb.stream != null:
+			_amb.play()
+		if music_style != "" and _mus.stream != null:
+			_mus.play()

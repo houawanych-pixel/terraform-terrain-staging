@@ -103,6 +103,8 @@ func run(m: Node3D) -> void:
 	await t_v10()
 	print("== Seesaw, swinging claw, rail cart, glass tube ==")
 	await t_v14()
+	print("== Music ==")
+	await t_music()
 	print("== Classic 3D moves ==")
 	await t_moves64()
 	print("== Chase camera ==")
@@ -1347,6 +1349,42 @@ func t_v14() -> void:
 	await frames(3)
 	ok(rode and h.holder == null and h.global_position.x > 12.8, "walking into a glass tube carries the hero through and shoots him out the far end (x %.1f)" % h.global_position.x)
 	main.stop_play()
+
+func t_music() -> void:
+	var all := true
+	for n in ["bright_1", "bright_2", "dream_1", "dream_2", "robot_1", "robot_2", "boss_1", "boss_2"]:
+		if Sfx._song(n) == null:
+			all = false
+			print("    missing music ", n)
+	ok(all, "every style has its two tracks, and there are two boss tracks")
+	arena()
+	put(Vector3i(17, 1, 7), "boss")
+	stage.rules["music"] = "robot"
+	var h := await play()
+	var first: String = Sfx.music_track
+	ok(Sfx.music_style == "robot" and first.begins_with("robot_") and Sfx._mus.stream != null, "pressing Play starts the stage's music style")
+	await frames(10)
+	ok(not Sfx.boss_on, "far from the boss the stage track plays")
+	drop_at(h, Vector3(12.5, 1.0, 7.5))
+	h.invuln = 30.0
+	await frames(90)
+	ok(Sfx.boss_on and Sfx._boss.stream != null and Sfx._boss.volume_db > Sfx._mus.volume_db + 20.0, "meeting the boss switches to the boss music")
+	for b in main.enemies.get_children():
+		if b.get("kind") == "boss":
+			b.alive = false
+	await frames(90)
+	ok(not Sfx.boss_on and Sfx._mus.volume_db > -20.0, "when the boss is gone the stage music comes back")
+	main.stop_play()
+	ok(Sfx.music_style == "", "back in the editor the music stops")
+	h = await play()
+	ok(Sfx.music_track != first and Sfx.music_track.begins_with("robot_"), "the next play uses the style's other track")
+	main.stop_play()
+	stage.rules["music"] = "off"
+	h = await play()
+	ok(Sfx.music_style == "", "music set to Off stays silent")
+	main.stop_play()
+	ed.cycle_music()
+	ok(stage.rules["music"] == "bright", "the Rules panel cycles the music style")
 
 ## Runs the hero right, jumps, and reports the top of that jump and where it landed.
 func jump_and_measure(h: CharacterBody3D, hold := 20) -> Dictionary:

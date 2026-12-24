@@ -8,6 +8,7 @@ What a full stage-maker toolbox needs, and where this game stands. Every part he
 - Hero moves: run, jump, twirl (safe on spikes), wall jump, ground pound, bouncing shot (tap), straight shot (hold, then let go), ladder climb, glide
 - Enemies: Grub, Bramble (spiked), Scrap bot (rebuilds), Iron cap (fireproof), Shellback (kick the shell), Flit (flyer), Shade (moves when your back is turned), Snapper (biting plant), Lobber (thrower). Walkers can be big, winged, or stacked on each other.
 - Bosses: five boss types on two rigged mech bodies: black-gold (Stalker, Gunner, Flyer) and blue-gold (Charger, Jumper), 3 stomps each
+- Music: three styles (Bright, Dream, Robot), two tracks each taking turns, picked in Rules; the boss track fades in near a boss and out when it is beaten
 - Classic 3D moves: double and triple jump, long jump (crouch + jump while running), backflip (crouch + jump standing), side flip, wall kick, ground pound; Pound held on the ground is a crouch
 - Pinch with two fingers in play to zoom the camera in and out (mouse wheel on a computer)
 - Chase camera in play (swings behind the hero as he runs; CAM button switches Chase / Free; turning it by hand always works)
@@ -24,5 +25,5 @@ What a full stage-maker toolbox needs, and where this game stands. Every part he
 - Bosses: three more humanoid mech models, so every boss type has its own body
 - Power-ups: more suits (climb, dig, shell helmet), extra life
 - Other heroes: sword, float, arm cannon, blaster types
-- Music per theme (55 sound effects and a background sound for each theme are in)
+
 - An optional nicer final render

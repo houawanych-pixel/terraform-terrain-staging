@@ -209,6 +209,7 @@ func start_play() -> void:
 		return
 	mode = "play"
 	Sfx.play("ui_play")
+	Sfx.music(String(stage.rules.get("music", "bright")))
 	stage.save_file(editor.SAVE_PATH.replace("stage1", "autosave"))
 	editor.set_active(false)
 	Ctl.clear()
@@ -562,6 +563,7 @@ func stop_play() -> void:
 	if mode != "play":
 		return
 	mode = "edit"
+	Sfx.music("")
 	checkpoint = null
 	actors.queue_free()
 	actors = null
@@ -745,6 +747,7 @@ func _process(dt: float) -> void:
 	_update_play_cam(minf(1.0, dt * 8.0))
 	_fire_cannons(dt)
 	var bn := boss_near()
+	Sfx.boss_music(bn != null)
 	var bkey: float = -1.0 if bn == null else float(bn.hp)
 	if bkey != _boss_shown:
 		_boss_shown = bkey
