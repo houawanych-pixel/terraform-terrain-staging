@@ -51,6 +51,10 @@ func run(m: Node3D) -> void:
 		if main.icons.size() >= Parts.ORDER.size():
 			break
 		await wait(1)
+	if OS.get_environment("SHOT_ONLY") == "water":
+		await water_shots(ed, st)
+		get_tree().quit(0)
+		return
 	await wait(3)
 	print("icons made: ", main.icons.size())
 	ed.focus = Vector3(24, 1, 17)
@@ -357,3 +361,36 @@ func run(m: Node3D) -> void:
 	await wait(6)
 	await snap("28_auto_hard_close")
 	get_tree().quit(0)
+
+## A pond on an empty stage: in the editor, then with the hero swimming in it.
+func water_shots(ed, st) -> void:
+	ed._new_stage()
+	for x in range(9, 16):
+		for z in range(9, 15):
+			st.set_cell(Vector3i(x, 0, z), null)
+			st.set_cell(Vector3i(x, -0 + 0, z), {"p": "stone", "r": 0})
+			for y in range(1, 4):
+				var rim: bool = x == 9 or x == 15 or z == 9 or z == 14
+				st.set_cell(Vector3i(x, y, z), {"p": "stone" if rim else "water", "r": 0})
+	st.set_cell(Vector3i(12, 1, 12), {"p": "coin", "r": 0})
+	st.set_cell(Vector3i(11, 1, 11), {"p": "grub", "r": 0})
+	st.set_cell(Vector3i(15, 3, 12), null)
+	st.set_cell(Vector3i(15, 2, 12), null)
+	st.set_cell(Vector3i(16, 2, 12), {"p": "water", "r": 0})
+	st.set_cell(Vector3i(16, 1, 12), {"p": "water", "r": 0})
+	st.flush()
+	ed.focus = Vector3(12, 2, 12)
+	ed.dist = 13
+	ed.yaw = 0.5
+	ed.pitch = -0.7
+	await wait(8)
+	await snap("29_water_editor")
+	main.start_play()
+	await pwait(5)
+	main.hero.global_position = Vector3(13.5, 2.6, 12.5)
+	main.hero.velocity = Vector3.ZERO
+	await pwait(14)
+	await wait(2)
+	print("E2E the hero swims in the pond during play: ", main.hero.swimming)
+	await snap("30_water_play")
+	main.stop_play()

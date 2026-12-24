@@ -8,13 +8,13 @@ const NAMES := {"easy": "Easy", "medium": "Medium", "hard": "Hard"}
 const CZ := 16                     # middle line of the path
 const SET := {
 	"easy": {"legs": [16], "half": 3, "gap": 2, "big": 0.0, "foes": [1, 2], "time": 0,
-		"chunks": ["coins", "coins", "boxes", "foes", "foes", "gap", "step_up", "step_down", "spikes", "ice"],
+		"chunks": ["coins", "coins", "boxes", "foes", "foes", "gap", "step_up", "step_down", "spikes", "ice", "pond"],
 		"pool": ["grub", "grub", "shellback", "flit"], "boss": ["stalker"]},
 	"medium": {"legs": [10, 22], "half": 3, "gap": 3, "big": 0.15, "foes": [2, 3], "time": 300,
-		"chunks": ["coins", "boxes", "foes", "foes", "gap", "gap", "step_up", "step_down", "spikes", "ice", "hurdle", "cannon", "bridge", "icicles", "snappers"],
+		"chunks": ["coins", "boxes", "foes", "foes", "gap", "gap", "step_up", "step_down", "spikes", "ice", "hurdle", "cannon", "bridge", "icicles", "snappers", "pond"],
 		"pool": ["grub", "shellback", "flit", "scrapbot", "ironcap", "bramble"], "boss": ["charger", "jumper"]},
 	"hard": {"legs": [5, 16, 27], "half": 2, "gap": 3, "big": 0.4, "foes": [3, 4], "time": 300,
-		"chunks": ["boxes", "foes", "foes", "foes", "gap", "gap", "step_up", "step_down", "spikes", "spikes", "ice", "hurdle", "cannon", "cannon", "bridge", "bridge", "icicles", "snappers", "burner", "gauntlet"],
+		"chunks": ["boxes", "foes", "foes", "foes", "gap", "gap", "step_up", "step_down", "spikes", "spikes", "ice", "hurdle", "cannon", "cannon", "bridge", "bridge", "icicles", "snappers", "burner", "gauntlet", "pond"],
 		"pool": ["scrapbot", "ironcap", "bramble", "shellback", "flit", "shade", "lobber", "grub"], "boss": ["gunner", "flyer", "jumper", "charger"]},
 }
 
@@ -246,6 +246,19 @@ static func _chunk(st, rng: RandomNumberGenerator, cfg: Dictionary, kind: String
 				if z != CZ and rng.randf() < 0.7:
 					_put(st, Vector3i(x + 2, h + 1, z), "snapper")
 			return 5
+		"pond":
+			# a dip full of water to wade or swim across
+			if h < 1 or room < 6:
+				return 0
+			_floor(st, x, x, h, half)
+			_floor(st, x + 5, x + 5, h, half)
+			_floor(st, x + 1, x + 4, h - 1, half)
+			for i in range(1, 5):
+				for z in range(CZ - half, CZ + half + 1):
+					st.set_cell(Vector3i(x + i, h, z), {"p": "water", "r": 0})
+			_put(st, Vector3i(x + 2, h + 1, CZ), "coin")
+			_put(st, Vector3i(x + 3, h + 1, CZ), "coin")
+			return 6
 		"burner":
 			_floor(st, x, x + 2, h, half)
 			for z in range(CZ - half, CZ + half + 1):

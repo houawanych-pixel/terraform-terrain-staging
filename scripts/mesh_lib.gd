@@ -206,6 +206,17 @@ static func block_tex(kind: String, face: int) -> ImageTexture:
 	_cache[key] = t
 	return t
 
+static var _water_mat: StandardMaterial3D
+static func water_mat() -> StandardMaterial3D:
+	if _water_mat == null:
+		_water_mat = StandardMaterial3D.new()
+		_water_mat.albedo_color = Color(0.1, 0.42, 0.95, 0.62)
+		_water_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_water_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_water_mat.roughness = 0.35
+		_water_mat.metallic_specular = 0.3
+	return _water_mat
+
 static func block_mat(kind: String, face: int) -> StandardMaterial3D:
 	var key := "mat_%s_%d" % [kind, face]
 	if _cache.has(key):
@@ -456,6 +467,9 @@ static func coin_node() -> Node3D:
 static func prop(part: String, variant := "") -> Node3D:
 	var n := Node3D.new()
 	match part:
+		"water":
+			var wm := _mat(Color(0.15, 0.5, 0.95, 0.55), 0.1, 0.1)
+			n.add_child(_mi(plate([PackedVector2Array([Vector2(-0.5, -0.5), Vector2(0.5, -0.5), Vector2(0.5, 0.5), Vector2(-0.5, 0.5)])], 0.9), wm, Vector3(0, 0.4, 0), Vector3(-PI / 2, 0, 0)))
 		"seesaw", "seesaw_plank":
 			var plank := PackedVector2Array([Vector2(-2.5, -0.5), Vector2(-2.3, -0.5), Vector2(2.3, -0.5), Vector2(2.5, -0.5), Vector2(2.5, 0.5), Vector2(-2.5, 0.5)])
 			n.add_child(_mi(plate([plank], 0.2), _mat(Color(0.8, 0.55, 0.25), 0.7), Vector3(0, 0.4, 0), Vector3(-PI / 2, 0, 0)))

@@ -2,7 +2,7 @@ extends Node
 ## Every part you can place in a stage. One place to add new ones.
 
 const ORDER := ["ground", "slope", "gslope", "stone", "brick", "box", "ice", "powblock",
-	"toggle", "tblock", "blink", "hidden", "cloud", "falling", "spikes", "bouncer", "conveyor", "burner",
+	"toggle", "tblock", "blink", "hidden", "cloud", "falling", "spikes", "bouncer", "conveyor", "burner", "water",
 	"coin", "fcoin", "grow", "ember", "frost", "glide", "shield", "key",
 	"grub", "bramble", "scrapbot", "ironcap", "shellback", "flit", "shade", "snapper", "lobber", "boss",
 	"start", "goal", "checkpoint", "rift", "door", "pswitch", "cannon",
@@ -54,6 +54,7 @@ const DEFS := {
 	"spikes": {"name": "Spike block", "cat": "Terrain", "solid": true, "col": Color(0.42, 0.44, 0.5), "hurts": true},
 	"bouncer": {"name": "Bounce block", "cat": "Terrain", "solid": true, "col": Color(0.93, 0.4, 0.66), "note": "hold Jump to bounce higher"},
 	"conveyor": {"name": "Conveyor", "cat": "Terrain", "solid": true, "col": Color(0.2, 0.21, 0.26), "note": "Turn sets which way it runs"},
+	"water": {"name": "Water", "cat": "Terrain", "col": Color(0.15, 0.5, 0.95), "note": "swim in it: tap Jump to stroke up; frost shots freeze it"},
 	"burner": {"name": "Burner", "cat": "Terrain", "solid": true, "col": Color(0.36, 0.2, 0.2), "note": "flame comes and goes"},
 	"coin": {"name": "Coin", "cat": "Items"},
 	"fcoin": {"name": "Frozen coin", "cat": "Items", "solid": true, "col": Color(0.45, 0.74, 0.98),

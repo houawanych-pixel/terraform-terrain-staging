@@ -85,7 +85,22 @@ func _refresh_line_props(c: Vector3i) -> void:
 		if part_at(c + nb) in ["rail", "tube"]:
 			_update_prop(c + nb)
 
+## True when the cell is water, or holds a coin, enemy or gizmo that sits in water.
+func wet(c: Vector3i) -> bool:
+	var d = grid.get(c)
+	return d != null and (d["p"] == "water" or d.get("w", false))
+
 func set_cell(c: Vector3i, data) -> void:
+	# water and a non-solid part can share a cell: the part keeps a "wet" mark, and leaves water behind when it goes
+	var old = grid.get(c)
+	if old != null and (old["p"] == "water" or old.get("w", false)):
+		if data == null and old["p"] != "water":
+			data = {"p": "water", "r": 0}
+		elif data != null and data["p"] != "water" and not Parts.solid(data["p"]):
+			data["w"] = true
+	elif old != null and data != null and data["p"] == "water" and not Parts.solid(old["p"]) and old["p"] != "water":
+		data = old.duplicate()
+		data["w"] = true
 	if data == null:
 		grid.erase(c)
 	else:
@@ -117,7 +132,7 @@ func _update_prop(c: Vector3i) -> void:
 	if d == null:
 		return
 	var p: String = d["p"]
-	if Parts.solid(p) and not p in ["fcoin", "cannon"]:
+	if (Parts.solid(p) and not p in ["fcoin", "cannon"]) or p == "water":
 		return
 	if playing and not p in PLAY_PROPS:
 		return
@@ -184,6 +199,7 @@ func _rebuild_visuals() -> void:
 			continue
 		var v: String = MeshLib.ramp_kind(p, d) if Parts.wedge(p) else MeshLib.vis_kind(p, d, solid_at(c + Vector3i.UP))
 		lists[v].append(c)
+	_rebuild_water()
 	drawn_blocks = 0
 	for v in VIS:
 		var list: Array = lists[v]
@@ -193,6 +209,43 @@ func _rebuild_visuals() -> void:
 		for i in list.size():
 			var c: Vector3i = list[i]
 			mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, -grid[c].get("r", 0) * PI / 2), center(c)))
+
+## All the water is drawn as one see-through skin: only the faces that touch air.
+var _water_mi: MeshInstance3D
+func _rebuild_water() -> void:
+	if _water_mi == null:
+		_water_mi = MeshInstance3D.new()
+		add_child(_water_mi)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var any := false
+	for c in grid:
+		if not wet(c):
+			continue
+		var top := 0.5 if wet(c + Vector3i.UP) else 0.38
+		var o := center(c)
+		for nb: Vector3i in _NEIGH:
+			var np := part_at(c + nb)
+			if wet(c + nb) or Parts.opaque_cube(np):
+				continue
+			any = true
+			var n := Vector3(nb)
+			var u := Vector3(n.y, n.z, n.x)
+			var v := n.cross(u)
+			var quad := []
+			for k in [[-1, -1], [1, -1], [1, 1], [-1, 1]]:
+				var q: Vector3 = n * 0.5 + u * 0.5 * k[0] + v * 0.5 * k[1]
+				q.y = minf(q.y, top)
+				quad.append(o + q)
+			for tri in [[0, 1, 2], [0, 2, 3]]:
+				for i in tri:
+					st.set_normal(n)
+					st.add_vertex(quad[i])
+	if any:
+		st.set_material(MeshLib.water_mat())
+		_water_mi.mesh = st.commit()
+	else:
+		_water_mi.mesh = null
 
 func _rebuild_row(k: Vector2i) -> void:
 	if _rows.has(k):

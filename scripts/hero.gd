@@ -21,6 +21,7 @@ const CHARGE_TIME := 0.45
 var coins := 0
 var keys := {}
 var rift_cd := 0.0
+var swimming := false     # true while the hero's middle is in water
 var holder = null         # set while a claw or a tube is carrying the hero
 var climbing := false
 var shield_t := 0.0       # seconds of shield left: nothing hurts, enemies are knocked out on touch
@@ -167,8 +168,18 @@ func _physics_process(dt: float) -> void:
 	var icy: bool = on_floor and below != "" and Parts.DEFS[below].get("icy", false)
 	var hv := Vector3(velocity.x, 0, velocity.z)
 	var vy := velocity.y
+	var mid: Vector3i = stage.cell_of(global_position + Vector3(0, height() * 0.5, 0))
+	var wet: bool = stage.wet(mid)
+	if wet != swimming:
+		swimming = wet
+		sfx("splash")
+		if wet:
+			pounding = false
+			vy = maxf(vy, -6.0)
 	if pounding:
 		hv = Vector3.ZERO
+	elif swimming:
+		hv = hv.move_toward(dir * RUN * 0.62, 16.0 * dt)
 	elif icy:
 		hv = hv.move_toward(dir * RUN, (7.0 if dir.length() > 0.05 else 2.0) * dt)
 	else:
@@ -198,7 +209,13 @@ func _physics_process(dt: float) -> void:
 			climbing = false
 			ladder_cd = 0.4
 	if _jump_buf > 0.0 and not pounding:
-		if _coyote > 0.0:
+		if swimming:
+			# a swim stroke: works anywhere in the water, and is strong enough at the surface to hop out
+			vy = 10.5 if not stage.wet(mid + Vector3i.UP) else 6.5
+			_jump_cut = false
+			_jump_buf = 0.0
+			sfx("swim")
+		elif _coyote > 0.0:
 			vy = JUMP
 			_jump_cut = true
 			_jump_buf = 0.0
@@ -264,8 +281,10 @@ func _physics_process(dt: float) -> void:
 		else:
 			vy = -26.0
 			g = 0.0
+	if swimming and not pounding:
+		g = 9.0
 	vy -= g * dt
-	vy = maxf(vy, -30.0)
+	vy = maxf(vy, -3.2 if swimming else -30.0)
 	# glide power: holding Jump in the air turns a fall into a slow glide
 	gliding = power == 4 and Ctl.held["jump"] and not on_floor and not pounding and not climbing and vy < -2.5
 	if gliding:

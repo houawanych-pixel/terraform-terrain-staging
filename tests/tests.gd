@@ -87,6 +87,8 @@ func run(m: Node3D) -> void:
 	await t_v10()
 	print("== Seesaw, swinging claw, rail cart, glass tube ==")
 	await t_v14()
+	print("== Water ==")
+	await t_water()
 	print("== Rails carry parts ==")
 	await t_rails()
 	print("== Auto build ==")
@@ -1325,6 +1327,57 @@ func t_v14() -> void:
 	await frames(3)
 	ok(rode and h.holder == null and h.global_position.x > 12.8, "walking into a glass tube carries the hero through and shoots him out the far end (x %.1f)" % h.global_position.x)
 	main.stop_play()
+
+func t_water() -> void:
+	arena()
+	for x in range(8, 13):
+		for z in range(6, 9):
+			for y in range(1, 6):
+				put(Vector3i(x, y, z), "water")
+	put(Vector3i(10, 2, 7), "coin")
+	put(Vector3i(9, 1, 6), "grub")
+	ok(stage.wet(Vector3i(10, 2, 7)) and stage.part_at(Vector3i(10, 2, 7)) == "coin" and stage.wet(Vector3i(9, 1, 6)), "a coin or enemy placed in water stays under water")
+	put(Vector3i(12, 5, 8), "coin")
+	stage.set_cell(Vector3i(12, 5, 8), null)
+	ok(stage.part_at(Vector3i(12, 5, 8)) == "water", "erasing a coin that sits in water leaves the water")
+	var h := await play()
+	ok(stage._water_mi.mesh != null and not stage.solid_at(Vector3i(9, 1, 7)), "water is drawn and is not solid")
+	drop_at(h, Vector3(10.5, 6.5, 7.5))
+	await frames(45)
+	ok(h.swimming and h.velocity.y >= -3.3 and h.global_position.y > 2.0, "the hero sinks slowly in water (falling at %.1f)" % h.velocity.y)
+	await frames(90)
+	ok(h.coins == 1 and stage.wet(Vector3i(10, 2, 7)), "collecting a coin under water leaves the water there")
+	var y0: float = h.global_position.y
+	await tap("jump", 2)
+	await frames(8)
+	ok(h.global_position.y > y0 + 0.3 and h.swimming, "tapping Jump is a swim stroke upward")
+	drop_at(h, Vector3(8.8, 3.5, 7.5))
+	await frames(4)
+	go(Vector3.RIGHT)
+	await frames(20)
+	var sp := Vector2(h.velocity.x, h.velocity.z).length()
+	go(Vector3.ZERO)
+	ok(sp > 2.0 and sp < h.RUN * 0.7, "swimming is slower than running (%.1f)" % sp)
+	drop_at(h, Vector3(10.5, 3.0, 7.5))
+	var top := 0.0
+	for i in 12:
+		await tap("jump", 2)
+		await frames(10)
+		top = maxf(top, h.global_position.y)
+	ok(top > 6.2, "strokes carry the hero up and out through the surface (reached %.1f)" % top)
+	drop_at(h, Vector3(5.5, 1.0, 7.5))
+	h.facing = 0.0
+	h.set_power(3)
+	await frames(30)
+	await tap("fire", 2)
+	await frames(60)
+	var iced := 0
+	for c in stage.grid:
+		if stage.grid[c]["p"] == "ice":
+			iced += 1
+	ok(iced >= 1, "a frost shot freezes the water it hits into ice")
+	main.stop_play()
+	ok(stage.part_at(Vector3i(8, 1, 7)) == "water", "the design keeps its water after play")
 
 func t_rails() -> void:
 	arena()

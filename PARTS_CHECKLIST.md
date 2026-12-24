@@ -9,6 +9,7 @@ What a full stage-maker toolbox needs, and where this game stands. Every part he
 - Enemies: Grub, Bramble (spiked), Scrap bot (rebuilds), Iron cap (fireproof), Shellback (kick the shell), Flit (flyer), Shade (moves when your back is turned), Snapper (biting plant), Lobber (thrower). Walkers can be big, winged, or stacked on each other.
 - Bosses: five boss types on two rigged mech bodies: black-gold (Stalker, Gunner, Flyer) and blue-gold (Charger, Jumper), 3 stomps each
 - Auto build: Auto button makes a whole stage (Easy one leg, Medium two, Hard three; start, checkpoints, random pieces, boss yard, goal)
+- Water: swim (tap Jump to stroke), coins and enemies can sit under water, ember shots fizzle, frost shots freeze it to ice
 - Gizmos: start pad, goal beacon, checkpoint flag, rift gates (4 colours), key doors, power switch, cannon, spring, moving lift (4 ways and up), ladder, updraft, icicle, seesaw, swinging claw, rails with a rail cart (enemies, items and blocks set on a rail ride it too), glass tube
 - Stage rules: time limit, clear condition (goal / every coin / every enemy), theme (meadow, desert, snow, night, lava)
 - Editor: drag to paint blocks, drag to draw ramps, drag to erase, Move picks up the shape just drawn (arrows, size, scale), extrude, Turn, Type, undo, three views, parts limit, save / load

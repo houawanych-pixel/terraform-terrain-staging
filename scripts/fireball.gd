@@ -18,6 +18,8 @@ func _ready() -> void:
 	if straight:
 		life = 1.6
 
+var _age := 0.0
+
 func _pop() -> void:
 	stage.fx.emit("spark" if kind == "ember" else "melt", global_position)
 	queue_free()
@@ -31,6 +33,15 @@ func _physics_process(dt: float) -> void:
 		vel.y -= 26.0 * dt
 	var np := global_position + vel * dt
 	var c: Vector3i = stage.cell_of(np)
+	_age += dt
+	if stage.wet(c) and (kind == "ember" or _age > 0.12):
+		if kind == "ember" or stage.part_at(c) != "water":
+			Sfx.play("sizzle")
+		else:
+			stage.set_cell(c, {"p": "ice", "r": 0})      # a frost shot freezes the water it hits
+			Sfx.play("freeze")
+		_pop()
+		return
 	if stage.solid_at(c):
 		if stage.part_at(c) == "toggle":
 			stage.flip()
