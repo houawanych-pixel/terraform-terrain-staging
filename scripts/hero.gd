@@ -14,6 +14,15 @@ signal hud_changed
 signal fired(pos: Vector3, dir: Vector3, shot: String, straight: bool)
 
 var stage: Node3D
+var kind := "runner"       # "runner" or "puff"
+var enemies: Node3D        # set by the stage so Puff can inhale them
+# Puff only
+var flaps := 0             # air flaps used since leaving the ground (6 at most)
+var puffed := false        # puffed up and floating
+var inhaling := false
+var mouthful := ""         # the kind of enemy held in the mouth
+var _puff: Node3D
+var _puff_t := 0.0
 var cam_yaw := 0.0
 var power := 0            # 0 small, 1 grown, 2 ember, 3 frost
 var charge := 0.0         # how long Fire has been held; past CHARGE_TIME the shot flies straight
@@ -70,13 +79,16 @@ func _ready() -> void:
 	add_child(_col)
 	_pivot = Node3D.new()
 	add_child(_pivot)
-	if HeroRig.available():
+	if kind == "puff":
+		_puff = MeshLib.prop("puff_hero")
+		_pivot.add_child(_puff)
+	elif HeroRig.available():
 		_rig = HeroRig.new()
 		_pivot.add_child(_rig)
 		if not _rig.setup():
 			_rig.queue_free()
 			_rig = null
-	var scn: PackedScene = load("res://assets/character.glb") if _rig == null else null
+	var scn: PackedScene = load("res://assets/character.glb") if _rig == null and _puff == null else null
 	if scn != null:
 		_model = scn.instantiate()
 		_pivot.add_child(_model)
@@ -123,6 +135,8 @@ func _apply_size() -> void:
 	var h := height()
 	_shape.height = h
 	_col.position.y = h * 0.5
+	if _puff != null:
+		_puff.scale = Vector3.ONE * h
 	if _rig != null:
 		_rig.set_size(h * 1.02)
 	if _model != null:
@@ -167,6 +181,8 @@ func _physics_process(dt: float) -> void:
 		_coyote = 0.1
 		twirl_air_ready = true
 		twirling = 0.0
+		flaps = 0
+		puffed = false
 		if not _was_floor:
 			_chain_t = 0.2          # landed: a jump right now carries on the chain
 			move = ""
@@ -207,6 +223,8 @@ func _physics_process(dt: float) -> void:
 		pass                                             # keeps drifting back unless steered
 	elif move == "long" and not on_floor:
 		hv = hv.move_toward(hv.normalized() * 11.5 + dir * 1.5, 6.0 * dt)     # a long jump keeps its speed
+	elif puffed and not on_floor:
+		hv = hv.move_toward(dir * RUN * 0.7, 14.0 * dt)       # floating is slower
 	elif swimming:
 		hv = hv.move_toward(dir * RUN * 0.62, 16.0 * dt)
 	elif icy:
@@ -288,6 +306,16 @@ func _physics_process(dt: float) -> void:
 			_jump_buf = 0.0
 			_coyote = 0.0
 			sfx("twirl" if move in ["backflip", "sideflip", "triple"] else "jump")
+		elif kind == "puff" and not is_on_wall_only() and flaps < 6:
+			# Puff: every Jump in the air is a flap upward, six before it has to land
+			flaps += 1
+			puffed = true
+			vy = 7.5
+			move = ""
+			twirling = 0.0
+			_jump_cut = false
+			_jump_buf = 0.0
+			sfx("flap")
 		elif is_on_wall_only():
 			var n := get_wall_normal()
 			n.y = 0
@@ -313,10 +341,59 @@ func _physics_process(dt: float) -> void:
 			sfx("twirl")
 			vy = maxf(vy, 4.0)
 	if Ctl.take("pound") and not on_floor and not pounding:
+		puffed = false
 		pounding = true
 		pound_stall = 0.16
 		twirling = 0.0
-	Ctl.take("fire")
+	var fire_now := Ctl.take("fire")
+	if kind == "puff" and power < 2:
+		var fwd2 := Vector3(cos(facing), 0, -sin(facing))
+		if mouthful != "":
+			inhaling = false
+			if fire_now and fire_cd <= 0.0:
+				# spit what was inhaled back out as a star that knocks out whatever it hits
+				fired.emit(global_position + Vector3(0, height() * 0.5, 0) + fwd2 * 0.6, fwd2, "star", true)
+				mouthful = ""
+				fire_cd = 0.4
+				sfx("shot")
+				hud_changed.emit()
+			elif crouching:
+				# crouch with a mouthful to swallow it and take its power
+				var gain = Parts.SWALLOW.get(mouthful, 1)
+				mouthful = ""
+				if gain is String:
+					shield_t = 8.0
+					sfx("shield_get")
+				else:
+					set_power(maxi(power, int(gain)) if int(gain) == 1 else int(gain))
+					sfx("grow")
+				hud_changed.emit()
+		else:
+			var was_in := inhaling
+			inhaling = Ctl.held["fire"] and not pounding and not climbing
+			if inhaling and not was_in:
+				sfx("inhale")
+			if inhaling and enemies != null:
+				var mouth := global_position + Vector3(0, height() * 0.4, 0)
+				for e in enemies.get_children():
+					if e.get("kind") == "boss" or not e.alive or e.big or e.base != null:
+						continue
+					var to: Vector3 = e.global_position + Vector3(0, 0.4, 0) - mouth
+					var flat := Vector3(to.x, 0, to.z)
+					if flat.length() > 4.0 or absf(to.y) > 1.5 or (flat.length() > 0.3 and flat.normalized().dot(fwd2) < 0.55):
+						continue
+					if to.length() < 1.0:
+						mouthful = e.kind
+						e.alive = false
+						e.defeated.emit(e.kind, e.global_position)
+						e.queue_free()
+						inhaling = false
+						sfx("pickup")
+						hud_changed.emit()
+						break
+					e.global_position -= to.normalized() * 8.0 * dt       # drawn in
+	else:
+		inhaling = false
 	if Ctl.held["fire"] and (power == 2 or power == 3):
 		var was := charge >= CHARGE_TIME
 		charge += dt
@@ -351,8 +428,10 @@ func _physics_process(dt: float) -> void:
 			g = 0.0
 	if swimming and not pounding:
 		g = 9.0
+	if puffed and not pounding:
+		g *= 0.3 if vy < 0.0 else 0.6
 	vy -= g * dt
-	vy = maxf(vy, -3.2 if swimming else -30.0)
+	vy = maxf(vy, -3.2 if (swimming or (puffed and not pounding)) else -30.0)
 	# glide power: holding Jump in the air turns a fall into a slow glide
 	gliding = power == 4 and Ctl.held["jump"] and not on_floor and not pounding and not climbing and vy < -2.5
 	if gliding:
@@ -429,6 +508,8 @@ func _animate(dt: float, hv: Vector3) -> void:
 	var mid_h := Vector3(0, height() * 0.5, 0)
 	_pivot.transform = Transform3D(b, mid_h - b * mid_h)
 	_pivot.visible = invuln <= 0.0 or fmod(invuln, 0.16) > 0.08
+	if _puff != null:
+		_animate_puff(dt, hv)
 	if _rig != null:
 		var st := ""
 		if crouching:
@@ -454,6 +535,34 @@ func _animate(dt: float, hv: Vector3) -> void:
 	_shadow.global_position = Vector3(global_position.x, fy + 0.03, global_position.z)
 	var k := clampf(1.0 - (global_position.y - fy) * 0.08, 0.4, 1.0) * (1.0 if power == 0 else 1.4)
 	_shadow.scale = Vector3(k, 1, k)
+
+## Puff has no skeleton, so it is moved as a soft body: squash and stretch, pattering feet, flapping arms.
+func _animate_puff(dt: float, hv: Vector3) -> void:
+	_puff_t += dt * (4.0 + hv.length() * 2.2)
+	var body: Node3D = _puff.get_node("Body")
+	var fat := 1.0
+	if puffed:
+		fat = 1.28
+	elif mouthful != "":
+		fat = 1.18
+	var tall_k := 1.0
+	if crouching:
+		tall_k = 0.7
+	elif not is_on_floor():
+		tall_k = 1.0 + clampf(velocity.y * 0.018, -0.12, 0.2)
+	elif hv.length() > 0.5:
+		tall_k = 1.0 + sin(_puff_t * 2.0) * 0.04
+	var want := Vector3(fat / sqrt(tall_k), tall_k * (fat if puffed else 1.0), fat / sqrt(tall_k))
+	body.scale = body.scale.lerp(want, 1.0 - exp(-14.0 * dt))
+	body.get_node("Mouth").visible = inhaling or mouthful != ""
+	var step := sin(_puff_t) if (is_on_floor() and hv.length() > 0.5) else 0.0
+	_puff.get_node("FootL").position.x = 0.06 + step * 0.16
+	_puff.get_node("FootR").position.x = 0.06 - step * 0.16
+	_puff.get_node("FootL").position.y = 0.08 + maxf(0.0, step) * 0.08
+	_puff.get_node("FootR").position.y = 0.08 + maxf(0.0, -step) * 0.08
+	var flap := sin(_puff_t * 3.0) * 0.5 if puffed else 0.0
+	body.get_node("ArmL").position.y = 0.46 + flap * 0.14
+	body.get_node("ArmR").position.y = 0.46 + flap * 0.14
 
 ## A key door opens when the hero walks into it holding the key of its suit.
 func _try_doors() -> void:

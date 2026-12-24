@@ -467,6 +467,32 @@ static func coin_node() -> Node3D:
 static func prop(part: String, variant := "") -> Node3D:
 	var n := Node3D.new()
 	match part:
+		"puff_hero":
+			# an original round hero: mint body, leaf tuft, orange feet. Faces +X. Parts are named so the hero script can move them.
+			var body := Node3D.new()
+			body.name = "Body"
+			n.add_child(body)
+			var skin := _mat(Color(0.42, 0.88, 0.72), 0.55)
+			var prof := [Vector2(0, 0.04), Vector2(0.24, 0.07), Vector2(0.41, 0.2), Vector2(0.49, 0.42), Vector2(0.47, 0.66), Vector2(0.36, 0.86), Vector2(0.17, 0.97), Vector2(0, 1.0)]
+			body.add_child(_mi(lathe(prof, 16), skin))
+			body.add_child(_mi(_ball(1.0), _mat(Color(0.96, 0.95, 0.82), 0.6), Vector3(0.3, 0.36, 0), Vector3.ZERO, Vector3(0.22, 0.26, 0.3)))
+			for sz in [-0.15, 0.15]:
+				body.add_child(_mi(_ball(1.0), _mat(Color(1, 1, 1), 0.3), Vector3(0.4, 0.62, sz), Vector3.ZERO, Vector3(0.09, 0.11, 0.09)))
+				body.add_child(_mi(_ball(1.0), _mat(Color(0.08, 0.1, 0.16), 0.2), Vector3(0.46, 0.61, sz), Vector3.ZERO, Vector3(0.05, 0.07, 0.055)))
+			var mouth := _mi(_ball(1.0), _mat(Color(0.25, 0.06, 0.1), 0.5), Vector3(0.43, 0.4, 0), Vector3.ZERO, Vector3(0.1, 0.13, 0.15))
+			mouth.name = "Mouth"
+			mouth.visible = false
+			body.add_child(mouth)
+			var leaf := PackedVector2Array([Vector2(0, 0), Vector2(0.1, 0.1), Vector2(0.12, 0.26), Vector2(0.0, 0.38), Vector2(-0.1, 0.24), Vector2(-0.07, 0.1)])
+			body.add_child(_mi(plate([leaf], 0.03), _mat(Color(0.2, 0.62, 0.3), 0.6), Vector3(-0.04, 0.96, 0), Vector3(0, 0, 0.5)))
+			body.add_child(_mi(plate([leaf], 0.03), _mat(Color(0.26, 0.7, 0.34), 0.6), Vector3(0.02, 0.97, 0), Vector3(0, 0, -0.35), Vector3.ONE * 0.75))
+			for side in [["L", -1.0], ["R", 1.0]]:
+				var foot := _mi(_ball(1.0), _mat(Color(0.98, 0.58, 0.18), 0.6), Vector3(0.06, 0.08, 0.2 * side[1]), Vector3.ZERO, Vector3(0.2, 0.1, 0.14))
+				foot.name = "Foot" + side[0]
+				n.add_child(foot)
+				var arm := _mi(_ball(1.0), skin, Vector3(0.08, 0.46, 0.47 * side[1]), Vector3.ZERO, Vector3(0.13, 0.11, 0.11))
+				arm.name = "Arm" + side[0]
+				body.add_child(arm)
 		"water":
 			var wm := _mat(Color(0.15, 0.5, 0.95, 0.55), 0.1, 0.1)
 			n.add_child(_mi(plate([PackedVector2Array([Vector2(-0.5, -0.5), Vector2(0.5, -0.5), Vector2(0.5, 0.5), Vector2(-0.5, 0.5)])], 0.9), wm, Vector3(0, 0.4, 0), Vector3(-PI / 2, 0, 0)))

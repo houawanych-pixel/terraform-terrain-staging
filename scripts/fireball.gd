@@ -12,6 +12,8 @@ var bounces := 4
 
 func _ready() -> void:
 	var col := Color(1.0, 0.55, 0.1) if kind == "ember" else Color(0.45, 0.9, 1.0)
+	if kind == "star":
+		col = Color(1.0, 0.92, 0.3)
 	var m := MeshLib._mi(MeshLib._ball(1.0), MeshLib._mat(col, 0.4, 2.0))
 	m.scale = Vector3.ONE * (0.24 if straight else 0.16)
 	add_child(m)
@@ -35,7 +37,7 @@ func _physics_process(dt: float) -> void:
 	var c: Vector3i = stage.cell_of(np)
 	_age += dt
 	if stage.wet(c) and (kind == "ember" or _age > 0.12):
-		if kind == "ember" or stage.part_at(c) != "water":
+		if kind != "frost" or stage.part_at(c) != "water":
 			Sfx.play("sizzle")
 		else:
 			stage.set_cell(c, {"p": "ice", "r": 0})      # a frost shot freezes the water it hits

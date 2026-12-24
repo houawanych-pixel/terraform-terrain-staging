@@ -229,6 +229,8 @@ func start_play() -> void:
 	actors.add_child(enemies)
 	hero = preload("res://scripts/hero.gd").new()
 	hero.stage = stage
+	hero.kind = String(stage.rules.get("hero", "runner"))
+	hero.enemies = enemies
 	var starts: Array = stage.find_part("start")
 	var sc: Vector3i = starts[0] if not starts.is_empty() else Vector3i(3, 1, 12)
 	var sr: int = stage.grid[sc].get("r", 0) if not starts.is_empty() else 0

@@ -103,6 +103,8 @@ func run(m: Node3D) -> void:
 	await t_v10()
 	print("== Seesaw, swinging claw, rail cart, glass tube ==")
 	await t_v14()
+	print("== Puff hero ==")
+	await t_puff()
 	print("== Music ==")
 	await t_music()
 	print("== Classic 3D moves ==")
@@ -1349,6 +1351,86 @@ func t_v14() -> void:
 	await frames(3)
 	ok(rode and h.holder == null and h.global_position.x > 12.8, "walking into a glass tube carries the hero through and shoots him out the far end (x %.1f)" % h.global_position.x)
 	main.stop_play()
+
+func t_puff() -> void:
+	arena()
+	stage.rules["hero"] = "puff"
+	put(Vector3i(8, 1, 7), "grub")
+	pen(Vector3i(8, 1, 7))
+	put(Vector3i(7, 1, 7), "stone")
+	put(Vector3i(9, 1, 7), "stone")
+	var h := await play()
+	ok(h.kind == "puff" and h._puff != null and h._rig == null, "choosing Puff in the rules plays as the round hero")
+	# float
+	drop_at(h, Vector3(4.5, 1.0, 4.5))
+	await frames(5)
+	await tap("jump", 20)
+	await frames(18)
+	var top := 0.0
+	for i in 5:
+		await tap("jump", 2)
+		await frames(14)
+		top = maxf(top, h.global_position.y)
+	ok(h.puffed and h.flaps == 5 and top > 5.5, "tapping Jump in the air flaps Puff higher and higher (reached %.1f)" % (top - 1.0))
+	await frames(40)
+	ok(h.velocity.y >= -3.3 and not h.is_on_floor(), "puffed up, it drifts down slowly (%.1f)" % h.velocity.y)
+	for i in 4:
+		await tap("jump", 2)
+		await frames(6)
+	ok(h.flaps == 6, "six flaps is the limit until it lands")
+	await tap("pound", 2)
+	await frames(80)
+	ok(h.is_on_floor() and not h.puffed and h.flaps == 0, "Pound drops it out of the float, and landing resets the flaps")
+	# inhale and spit
+	main.stop_play()
+	arena()
+	stage.rules["hero"] = "puff"
+	put(Vector3i(9, 1, 7), "grub")
+	pen(Vector3i(9, 1, 7))
+	put(Vector3i(10, 1, 7), "stone")
+	put(Vector3i(14, 1, 7), "ironcap")
+	pen(Vector3i(14, 1, 7))
+	put(Vector3i(15, 1, 7), "stone")
+	put(Vector3i(13, 1, 7), "stone")
+	h = await play()
+	drop_at(h, Vector3(6.5, 1.0, 7.5))
+	h.facing = 0.0
+	await frames(5)
+	Ctl.press("fire")
+	await frames(50)
+	Ctl.release("fire")
+	ok(h.mouthful == "grub" and foe("grub") == null, "holding Fire inhales the enemy in front of Puff")
+	stage.set_cell(Vector3i(13, 1, 7), null)
+	stage.set_cell(Vector3i(10, 1, 7), null)
+	stage.flush()
+	await frames(5)
+	await tap("fire", 2)
+	await frames(6)
+	await frames(40)
+	ok(h.mouthful == "" and foe("ironcap") == null, "Fire again spits it out as a star that knocks out even a fireproof enemy")
+	# swallow for a power
+	main.stop_play()
+	arena()
+	stage.rules["hero"] = "puff"
+	put(Vector3i(9, 1, 7), "scrapbot")
+	pen(Vector3i(9, 1, 7))
+	put(Vector3i(10, 1, 7), "stone")
+	h = await play()
+	drop_at(h, Vector3(6.5, 1.0, 7.5))
+	h.facing = 0.0
+	await frames(5)
+	Ctl.press("fire")
+	await frames(50)
+	Ctl.release("fire")
+	Ctl.press("pound")
+	await frames(6)
+	Ctl.release("pound")
+	ok(h.mouthful == "" and h.power == 2, "crouching with a mouthful swallows it and takes its power (a scrap bot gives Ember)")
+	main.stop_play()
+	stage.rules["hero"] = "runner"
+	ed.cycle_hero()
+	ok(stage.rules["hero"] == "puff", "the Rules panel switches the hero")
+	stage.rules["hero"] = "runner"
 
 func t_music() -> void:
 	var all := true

@@ -119,7 +119,7 @@ func _draw() -> void:
 		var r := Rect2(size.x * 0.5 - 170, 12, 340, 48)
 		draw_style_box(_box(Color(0.06, 0.08, 0.13, 0.85)), r)
 		var pw: String = ["Small", "Grown", "Ember", "Frost", "Glide"][hero.power]
-		draw_string(f, r.position + Vector2(0, 32), "Coins %d     Power: %s" % [hero.coins, pw], HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 20, Color(1, 0.92, 0.6))
+		draw_string(f, r.position + Vector2(0, 32), "Coins %d     Power: %s%s" % [hero.coins, pw, "  (mouth full)" if hero.mouthful != "" else ""], HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 20, Color(1, 0.92, 0.6))
 		var kx := size.x * 0.5 + 186
 		for suit in Parts.SUITS:
 			var have := int(hero.keys.get(suit, 0))

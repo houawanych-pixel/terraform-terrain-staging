@@ -28,6 +28,11 @@ const NEEDS := ["goal", "coins", "enemies"]
 const NEED_TEXT := {"goal": "Reach the goal", "coins": "Collect every coin, then reach the goal", "enemies": "Defeat every enemy, then reach the goal"}
 ## Blocks that turn into moving platforms when set on top of a rail.
 const RAIL_BLOCKS := ["ground", "stone", "brick", "ice", "spikes"]
+## Heroes to play as. The runner is the rigged model with the full move set; Puff is a round floater that flaps and inhales.
+const HEROES := ["runner", "puff"]
+const HERO_NAMES := {"runner": "Runner", "puff": "Puff (floats and inhales)"}
+## What Puff gains by swallowing an enemy it has inhaled: a power number, or "shield".
+const SWALLOW := {"grub": 1, "scrapbot": 2, "lobber": 2, "bramble": 3, "snapper": 3, "flit": 4, "shade": 4, "shellback": "shield", "ironcap": "shield"}
 const LIMIT_TOTAL := 3000
 const LIMIT_ENEMIES := 60
 

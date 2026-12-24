@@ -51,6 +51,35 @@ func run(m: Node3D) -> void:
 		if main.icons.size() >= Parts.ORDER.size():
 			break
 		await wait(1)
+	if OS.get_environment("SHOT_ONLY") == "puff":
+		ed._new_stage()
+		st.rules["hero"] = "puff"
+		st.set_cell(Vector3i(8, 1, 12), {"p": "grub", "r": 2})
+		st.set_cell(Vector3i(6, 1, 10), {"p": "coin", "r": 0})
+		st.flush()
+		main.start_play()
+		await pwait(8)
+		main.cam_dist = 4.6
+		main.cam_yaw = -PI / 2 + 2.3
+		main.cam_pitch = -0.25
+		main.hero.facing = 0.0
+		await pwait(3)
+		await wait(2)
+		await snap("31_puff")
+		Ctl.press("jump")
+		await pwait(20)
+		Ctl.release("jump")
+		for i in 3:
+			Ctl.press("jump")
+			await pwait(3)
+			Ctl.release("jump")
+			await pwait(10)
+		await wait(2)
+		await snap("32_puff_float")
+		main.stop_play()
+		st.rules["hero"] = "runner"
+		get_tree().quit(0)
+		return
 	if OS.get_environment("SHOT_ONLY") == "water":
 		await water_shots(ed, st)
 		get_tree().quit(0)

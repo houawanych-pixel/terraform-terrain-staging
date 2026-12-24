@@ -44,6 +44,7 @@ var _part_btns := {}
 var _cat_btns := {}
 var _rules_panel: PanelContainer
 var _music_btn: Button
+var _hero_btn: Button
 var _auto_panel: PanelContainer
 var _auto_btn: Button
 var _auto_btns := {}
@@ -338,6 +339,7 @@ func _build_ui() -> void:
 	_time_btn = _btn("", cycle_time, rvb, Vector2(460, 56))
 	_need_btn = _btn("", cycle_need, rvb, Vector2(460, 56))
 	_theme_btn = _btn("", cycle_theme, rvb, Vector2(460, 56))
+	_hero_btn = _btn("", cycle_hero, rvb, Vector2(460, 56))
 	_music_btn = _btn("", cycle_music, rvb, Vector2(460, 56))
 	_sound_btn = _btn("", toggle_sound, rvb, Vector2(460, 56))
 	_btn("Done", _toggle_rules, rvb, Vector2(460, 50))
@@ -439,6 +441,7 @@ func _rules_refresh() -> void:
 	_time_btn.text = "Time limit: " + ("none" if t == 0 else "%d seconds" % t)
 	_need_btn.text = "To clear: " + Parts.NEED_TEXT[stage.rules.get("need", "goal")]
 	_theme_btn.text = "Theme: " + MeshLib.THEMES[stage.rules.get("theme", "meadow")]["name"]
+	_hero_btn.text = "Hero: " + Parts.HERO_NAMES[stage.rules.get("hero", "runner")]
 	_music_btn.text = "Music: " + Sfx.MUSIC_NAMES[stage.rules.get("music", "bright")]
 	_sound_btn.text = "Sound: " + ("on" if Sfx.on else "off")
 
@@ -457,6 +460,12 @@ func cycle_theme() -> void:
 	var i: int = Parts.THEME_LIST.find(stage.rules.get("theme", "meadow"))
 	stage.rules["theme"] = Parts.THEME_LIST[(i + 1) % Parts.THEME_LIST.size()]
 	main.apply_theme()
+	_rules_refresh()
+
+func cycle_hero() -> void:
+	Sfx.play("ui_tap", -10.0)
+	var i: int = Parts.HEROES.find(stage.rules.get("hero", "runner"))
+	stage.rules["hero"] = Parts.HEROES[(i + 1) % Parts.HEROES.size()]
 	_rules_refresh()
 
 func cycle_music() -> void:
