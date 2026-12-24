@@ -6,7 +6,8 @@ const ORDER := ["ground", "slope", "gslope", "stone", "brick", "box", "ice", "po
 	"coin", "fcoin", "grow", "ember", "frost", "glide", "shield", "key",
 	"grub", "bramble", "scrapbot", "ironcap", "shellback", "flit", "shade", "snapper", "lobber", "boss",
 	"start", "goal", "checkpoint", "rift", "door", "pswitch", "cannon",
-	"spring", "lift", "ladder", "updraft", "icicle"]
+	"spring", "lift", "ladder", "updraft", "icicle",
+	"seesaw", "claw", "rail", "railcart", "tube"]
 const CATS := ["Terrain", "Items", "Enemies", "Gizmos"]
 const SUITS := ["heart", "spade", "diamond", "club"]
 const SUIT_COL := {"heart": Color(0.88, 0.16, 0.22), "spade": Color(0.30, 0.25, 0.70),
@@ -82,6 +83,11 @@ const DEFS := {
 	"ladder": {"name": "Ladder", "cat": "Gizmos", "note": "push the stick to climb, Pound lets go"},
 	"updraft": {"name": "Updraft", "cat": "Gizmos", "note": "wind that lifts you five blocks"},
 	"icicle": {"name": "Icicle", "cat": "Gizmos", "note": "falls when you walk under it"},
+	"seesaw": {"name": "Seesaw", "cat": "Gizmos", "note": "a five-block plank that tips under you; Turn sets which way it runs"},
+	"claw": {"name": "Swinging claw", "cat": "Gizmos", "note": "grabs you as it swings, Jump lets go; Turn sets the swing"},
+	"rail": {"name": "Rail", "cat": "Gizmos", "note": "lay a line of these, then put a rail cart on one end"},
+	"railcart": {"name": "Rail cart", "cat": "Gizmos", "note": "rides the rail next to it, there and back"},
+	"tube": {"name": "Glass tube", "cat": "Gizmos", "note": "walk into one end and shoot out the other"},
 	"cannon": {"name": "Cannon", "cat": "Gizmos", "solid": true, "col": Color(0.2, 0.22, 0.27), "note": "Turn aims it"},
 }
 

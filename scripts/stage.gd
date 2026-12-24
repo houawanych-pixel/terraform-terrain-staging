@@ -14,7 +14,7 @@ signal coin_freed(cell: Vector3i)
 signal power(cell: Vector3i)
 signal toggled
 
-const PLAY_PROPS := ["fcoin", "cannon", "cloud", "tghost", "ladder", "updraft"]     # props that stay on screen while playing
+const PLAY_PROPS := ["fcoin", "cannon", "cloud", "tghost", "ladder", "updraft", "rail", "tube"]     # props that stay on screen while playing
 var rules := {"time": 0, "need": "goal", "theme": "meadow"}     # stage rules: time limit in seconds (0 = none) and what clears it
 var blink_on := false
 var toggle_on := false     # false: red switch blocks are solid, true: blue ones are
@@ -80,6 +80,11 @@ func part_at(c: Vector3i) -> String:
 func solid_at(c: Vector3i) -> bool:
 	return Parts.solid(part_at(c))
 
+func _refresh_line_props(c: Vector3i) -> void:
+	for nb in [Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 0, 1), Vector3i(0, 0, -1), Vector3i(0, 1, 0), Vector3i(0, -1, 0)]:
+		if part_at(c + nb) in ["rail", "tube"]:
+			_update_prop(c + nb)
+
 func set_cell(c: Vector3i, data) -> void:
 	if data == null:
 		grid.erase(c)
@@ -88,6 +93,7 @@ func set_cell(c: Vector3i, data) -> void:
 	_dirty_vis = true
 	_dirty_rows[Vector2i(c.y, c.z)] = true
 	_update_prop(c)
+	_refresh_line_props(c)
 
 func count_parts() -> int:
 	return cells.size()
@@ -117,7 +123,21 @@ func _update_prop(c: Vector3i) -> void:
 		return
 	var n := MeshLib.prop(p, String(d.get("c", "")))
 	n.position = center(c)
-	if p != "lift":
+	if p == "rail" or p == "tube":
+		# these line up with the next piece of the same kind
+		var src: Dictionary = grid if playing else cells
+		var dirv := Vector3i.ZERO
+		for nb in [Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 0, 1), Vector3i(0, 0, -1), Vector3i(0, 1, 0), Vector3i(0, -1, 0)]:
+			if src.has(c + nb) and src[c + nb]["p"] == p:
+				dirv = nb
+				break
+		if dirv.z != 0:
+			n.rotation.y = PI / 2
+		elif dirv.y != 0:
+			n.rotation.z = PI / 2
+		elif dirv == Vector3i.ZERO:
+			n.rotation.y = -d.get("r", 0) * PI / 2
+	elif p != "lift":
 		n.rotation.y = -d.get("r", 0) * PI / 2
 	if Parts.DEFS[p].get("enemy", false):
 		var form := String(d.get("c", "normal"))
@@ -303,6 +323,32 @@ func cloud_overlap(pos: Vector3, h: float) -> bool:
 				if part_at(c) == "cloud" and pos.y + 0.02 < c.y + 1.0 and pos.y + h > c.y + 0.7:
 					return true
 	return false
+
+## The chain of same-kind pieces starting at a cell (rails, tubes), in order.
+func chain(start: Vector3i, kind: String) -> Array:
+	var out := [start]
+	var seen := {start: true}
+	var cur := start
+	while true:
+		var nxt = null
+		for nb in [Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 0, 1), Vector3i(0, 0, -1), Vector3i(0, 1, 0), Vector3i(0, -1, 0)]:
+			var c2: Vector3i = cur + nb
+			if not seen.has(c2) and part_at(c2) == kind:
+				nxt = c2
+				break
+		if nxt == null:
+			break
+		seen[nxt] = true
+		out.append(nxt)
+		cur = nxt
+	return out
+
+func kind_neighbours(c: Vector3i, kind: String) -> int:
+	var n := 0
+	for nb in [Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 0, 1), Vector3i(0, 0, -1), Vector3i(0, 1, 0), Vector3i(0, -1, 0)]:
+		if part_at(c + nb) == kind:
+			n += 1
+	return n
 
 ## Something to stand on: a solid block or the top of a cloud block.
 func walkable(c: Vector3i) -> bool:

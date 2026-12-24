@@ -456,6 +456,46 @@ static func coin_node() -> Node3D:
 static func prop(part: String, variant := "") -> Node3D:
 	var n := Node3D.new()
 	match part:
+		"seesaw", "seesaw_plank":
+			var plank := PackedVector2Array([Vector2(-2.5, -0.5), Vector2(-2.3, -0.5), Vector2(2.3, -0.5), Vector2(2.5, -0.5), Vector2(2.5, 0.5), Vector2(-2.5, 0.5)])
+			n.add_child(_mi(plate([plank], 0.2), _mat(Color(0.8, 0.55, 0.25), 0.7), Vector3(0, 0.4, 0), Vector3(-PI / 2, 0, 0)))
+			for sx in [-2.3, 2.3]:
+				n.add_child(_mi(plate([PackedVector2Array([Vector2(-0.16, -0.5), Vector2(0.16, -0.5), Vector2(0.16, 0.5), Vector2(-0.16, 0.5)])], 0.03), _mat(Color(0.9, 0.25, 0.25), 0.6), Vector3(sx, 0.51, 0), Vector3(-PI / 2, 0, 0)))
+			if part == "seesaw":
+				n.add_child(_mi(plate([PackedVector2Array([Vector2(-0.45, -0.5), Vector2(0.45, -0.5), Vector2(0.12, 0.3), Vector2(-0.12, 0.3)])], 0.7), _mat(Color(0.35, 0.37, 0.45), 0.4, 0.0, 0.5)))
+		"seesaw_base":
+			n.add_child(_mi(plate([PackedVector2Array([Vector2(-0.45, -0.5), Vector2(0.45, -0.5), Vector2(0.12, 0.3), Vector2(-0.12, 0.3)])], 0.7), _mat(Color(0.35, 0.37, 0.45), 0.4, 0.0, 0.5)))
+		"claw", "claw_arm":
+			if part == "claw":
+				n.add_child(_mi(lathe([Vector2(0, 0.5), Vector2(0.3, 0.5), Vector2(0.3, 0.38), Vector2(0.14, 0.3), Vector2(0, 0.3)], 8), _mat(Color(0.3, 0.32, 0.4), 0.4, 0.0, 0.6)))
+			var arm := Node3D.new()
+			arm.position.y = 0.0 if part == "claw_arm" else 0.3
+			var chain_len := 3.0 if part == "claw_arm" else 1.1
+			for i in int(chain_len / 0.3):
+				arm.add_child(_mi(lathe([Vector2(0.05, -0.1), Vector2(0.09, 0.0), Vector2(0.05, 0.1), Vector2(0.05, -0.1)], 6), _mat(Color(0.75, 0.77, 0.82), 0.3, 0.0, 0.8), Vector3(0, -0.15 - i * 0.3, 0)))
+			var cy := -chain_len
+			arm.add_child(_mi(lathe([Vector2(0, 0.25), Vector2(0.2, 0.2), Vector2(0.22, 0.05), Vector2(0, 0.0)], 8), _mat(Color(0.9, 0.7, 0.15), 0.4, 0.0, 0.5), Vector3(0, cy, 0)))
+			for k in 3:
+				var fa := TAU * k / 3.0
+				arm.add_child(_mi(plate([PackedVector2Array([Vector2(0.0, 0.05), Vector2(0.3, -0.1), Vector2(0.32, -0.42), Vector2(0.12, -0.55), Vector2(0.2, -0.36), Vector2(0.16, -0.14), Vector2(0.0, -0.08)])], 0.07), _mat(Color(0.75, 0.77, 0.82), 0.3, 0.0, 0.8), Vector3(0, cy, 0), Vector3(0, fa, 0)))
+			n.add_child(arm)
+		"rail":
+			for sz in [-0.22, 0.22]:
+				n.add_child(_mi(plate([PackedVector2Array([Vector2(-0.5, -0.04), Vector2(0.5, -0.04), Vector2(0.5, 0.04), Vector2(-0.5, 0.04)])], 0.06), _mat(Color(0.7, 0.72, 0.78), 0.3, 0.0, 0.8), Vector3(0, 0.0, sz)))
+			for tx in [-0.3, 0.0, 0.3]:
+				n.add_child(_mi(plate([PackedVector2Array([Vector2(-0.06, -0.32), Vector2(0.06, -0.32), Vector2(0.06, 0.32), Vector2(-0.06, 0.32)])], 0.05), _mat(Color(0.5, 0.35, 0.2), 0.8), Vector3(tx, -0.06, 0), Vector3(-PI / 2, 0, 0)))
+		"railcart":
+			var cslab := PackedVector2Array([Vector2(-0.5, -0.5), Vector2(0.5, -0.5), Vector2(0.5, 0.5), Vector2(-0.5, 0.5)])
+			n.add_child(_mi(plate([cslab], 0.3), _mat(Color(0.3, 0.75, 0.85), 0.5), Vector3(0, 0.35, 0), Vector3(-PI / 2, 0, 0)))
+			for wx in [-0.3, 0.3]:
+				for wz in [-0.25, 0.25]:
+					n.add_child(_mi(lathe([Vector2(0, -0.05), Vector2(0.13, -0.05), Vector2(0.13, 0.05), Vector2(0, 0.05)], 8), _mat(Color(0.2, 0.2, 0.25), 0.4, 0.0, 0.6), Vector3(wx, 0.12, wz), Vector3(PI / 2, 0, 0)))
+		"tube":
+			var glass := _mat(Color(0.6, 0.9, 1.0, 0.28), 0.1, 0.15)
+			glass.cull_mode = BaseMaterial3D.CULL_DISABLED
+			n.add_child(_mi(lathe([Vector2(0.46, -0.5), Vector2(0.46, 0.5)], 12, false), glass, Vector3.ZERO, Vector3(0, 0, PI / 2)))
+			for ex in [-0.47, 0.47]:
+				n.add_child(_mi(lathe([Vector2(0.44, -0.03), Vector2(0.5, 0.0), Vector2(0.44, 0.03), Vector2(0.44, -0.03)], 12), _mat(Color(0.3, 0.75, 0.9), 0.3, 0.3), Vector3(ex, 0, 0), Vector3(0, 0, PI / 2)))
 		"shellback":
 			var sbody := Node3D.new()
 			sbody.name = "Body"

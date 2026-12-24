@@ -21,6 +21,7 @@ const CHARGE_TIME := 0.45
 var coins := 0
 var keys := {}
 var rift_cd := 0.0
+var holder = null         # set while a claw or a tube is carrying the hero
 var climbing := false
 var shield_t := 0.0       # seconds of shield left: nothing hurts, enemies are knocked out on touch
 var gliding := false
@@ -133,6 +134,12 @@ func _cell_below() -> Vector3i:
 
 func _physics_process(dt: float) -> void:
 	if dead or won:
+		return
+	if holder != null:
+		invuln = maxf(0.0, invuln - dt)
+		twirling = 0.0
+		pounding = false
+		velocity = Vector3.ZERO
 		return
 	invuln = maxf(0.0, invuln - dt)
 	stomp_grace = maxf(0.0, stomp_grace - dt)
@@ -374,6 +381,7 @@ func bounce(strong := false) -> void:
 func hurt(from: Vector3) -> void:
 	if invuln > 0.0 or dead or won or shield_t > 0.0:
 		return
+	holder = null
 	if power == 0:
 		die()
 		return

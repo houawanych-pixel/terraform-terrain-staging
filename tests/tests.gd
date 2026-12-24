@@ -84,6 +84,8 @@ func run(m: Node3D) -> void:
 	await t_enemies9()
 	print("== Boss types, glide, shield, blink blocks, themes ==")
 	await t_v10()
+	print("== Seesaw, swinging claw, rail cart, glass tube ==")
+	await t_v14()
 	print("== Sounds ==")
 	await t_sounds()
 	print("== Sample stage ==")
@@ -1243,6 +1245,81 @@ func t_v10() -> void:
 	ok(stage.rules["theme"] == "desert", "the theme is saved with the stage")
 	stage.rules["theme"] = "meadow"
 	main.apply_theme()
+
+func actor(script_name: String) -> Node3D:
+	for a in main.actors.get_children():
+		if a.get_script() != null and String(a.get_script().resource_path).ends_with(script_name):
+			return a
+	return null
+
+func t_v14() -> void:
+	# seesaw
+	arena()
+	put(Vector3i(10, 1, 7), "seesaw")
+	var h := await play()
+	var sw := actor("seesaw.gd")
+	drop_at(h, Vector3(12.3, 2.3, 7.5))
+	await frames(70)
+	ok(sw.tilt > 0.25 and h.is_on_floor() and h.global_position.y < 1.85, "the seesaw tips down under the hero (tilt %.2f, hero at %.2f)" % [sw.tilt, h.global_position.y])
+	drop_at(h, Vector3(8.7, 3.0, 7.5))
+	await frames(110)
+	ok(sw.tilt < -0.25 and h.is_on_floor(), "and tips the other way when he stands on the other end (tilt %.2f)" % sw.tilt)
+	drop_at(h, Vector3(3.5, 1.0, 3.5))
+	await frames(80)
+	ok(absf(sw.tilt) < 0.02, "it levels out when nobody is on it")
+	main.stop_play()
+	# swinging claw
+	arena()
+	put(Vector3i(10, 7, 7), "stone")
+	put(Vector3i(10, 6, 7), "claw")
+	h = await play()
+	var cl := actor("claw.gd")
+	var x0: float = cl.tip().x
+	await frames(40)
+	ok(absf(cl.tip().x - x0) > 0.5 and cl.tip().y < 5.2, "the claw swings on its chain")
+	drop_at(h, cl.tip() - Vector3(0, 0.8, 0))
+	await frames(3)
+	ok(cl.holding and h.holder == cl, "it grabs the hero when he touches it")
+	await frames(50)
+	ok(cl.holding and h.global_position.y > 1.5 and h.global_position.distance_to(cl.tip()) < 1.6, "and carries him along as it swings")
+	await tap("jump", 2)
+	await frames(3)
+	ok(not cl.holding and h.holder == null and h.velocity.y > 3.0, "Jump lets go and flings him")
+	main.stop_play()
+	# rail cart
+	arena()
+	put(Vector3i(8, 1, 4), "railcart")
+	for x in range(9, 14):
+		put(Vector3i(x, 1, 4), "rail")
+	h = await play()
+	var ct := actor("cart.gd")
+	ok(ct.path.size() == 6 and not ct.loop, "a rail cart finds the line of rails next to it")
+	drop_at(h, Vector3(8.5, 2.1, 4.5))
+	var far := 0.0
+	for i in 150:
+		await frames(1)
+		far = maxf(far, h.global_position.x)
+	ok(far > 12.8 and absf(h.global_position.y - 2.0) < 0.15, "and carries the hero to the end of the rail and back (reached x %.1f)" % far)
+	main.stop_play()
+	# glass tube
+	arena()
+	for x in range(8, 13):
+		put(Vector3i(x, 1, 10), "tube")
+	h = await play()
+	drop_at(h, Vector3(6.5, 1.0, 10.5))
+	await frames(8)
+	go(Vector3.RIGHT)
+	var rode := false
+	for i in 80:
+		await frames(1)
+		if h.holder == main:
+			rode = true
+			go(Vector3.ZERO)
+		if rode and h.holder == null:
+			break
+	await frames(3)
+	ok(rode and h.holder == null and h.global_position.x > 12.8, "walking into a glass tube carries the hero through and shoots him out the far end (x %.1f)" % h.global_position.x)
+	main.stop_play()
 
 func t_sounds() -> void:
 	var missing := []

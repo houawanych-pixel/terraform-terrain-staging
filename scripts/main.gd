@@ -29,6 +29,8 @@ var play_t := 0.0
 var time_left := 0.0
 var checkpoint = null     # where the hero restarts after touching a checkpoint flag
 var _updrafts := []
+var _tube := {}
+var _tube_cd := 0.0
 var _need_say := 0.0
 var _fall := {}          # falling blocks: cell -> seconds stood on
 var _respawn := []       # [seconds left, cell]
@@ -213,6 +215,8 @@ func start_play() -> void:
 	play_t = 0.0
 	time_left = float(stage.rules.get("time", 0))
 	_updrafts.clear()
+	_tube.clear()
+	_tube_cd = 0.0
 	_fall.clear()
 	_respawn.clear()
 	_burners.clear()
@@ -238,6 +242,38 @@ func start_play() -> void:
 		var p: String = stage.grid[c]["p"]
 		if p == "updraft":
 			_updrafts.append(c)
+		elif p == "seesaw":
+			var sw = preload("res://scripts/seesaw.gd").new()
+			sw.hero = hero
+			sw.axis = Vector3(stage.DIRS[int(stage.grid[c].get("r", 0)) % 4])
+			sw.home = stage.center(c)
+			actors.add_child(sw)
+			sw.global_position = sw.home
+			var sb := MeshLib.prop("seesaw_base")
+			actors.add_child(sb)
+			sb.global_position = stage.center(c)
+			sb.rotation.y = -int(stage.grid[c].get("r", 0)) * PI / 2
+		elif p == "claw":
+			var cl = preload("res://scripts/claw.gd").new()
+			cl.main = self
+			cl.hero = hero
+			cl.axis = Vector3(stage.DIRS[int(stage.grid[c].get("r", 0)) % 4])
+			actors.add_child(cl)
+			cl.global_position = stage.center(c) + Vector3(0, 0.3, 0)
+		elif p == "railcart":
+			var ct = preload("res://scripts/cart.gd").new()
+			ct.main = self
+			ct.path = [stage.center(c)]
+			for nb in [Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 0, 1), Vector3i(0, 0, -1), Vector3i(0, 1, 0), Vector3i(0, -1, 0)]:
+				if stage.part_at(c + nb) == "rail":
+					var ch: Array = stage.chain(c + nb, "rail")
+					for rc in ch:
+						ct.path.append(stage.center(rc))
+					var last: Vector3i = ch[-1]
+					ct.loop = ch.size() >= 3 and (last - c).length_squared() == 1
+					break
+			actors.add_child(ct)
+			ct.global_position = ct.path[0]
 		elif p == "lift":
 			var lf = preload("res://scripts/lift.gd").new()
 			lf.main = self
@@ -374,6 +410,43 @@ func _physics_process(dt: float) -> void:
 			play_ui.queue_redraw()
 			if time_left > 0.0 and time_left <= 10.0:
 				Sfx.play("tick")
+	# glass tubes: step into an end and ride to the other end
+	_tube_cd = maxf(0.0, _tube_cd - dt)
+	if _tube.is_empty():
+		if hero.holder == null and _tube_cd <= 0.0 and not hero.dead:
+			var tc: Vector3i = stage.cell_of(hero.global_position + Vector3(0, hero.height() * 0.5, 0))
+			if stage.part_at(tc) == "tube" and stage.kind_neighbours(tc, "tube") == 1:
+				var ch2: Array = stage.chain(tc, "tube")
+				if ch2.size() >= 2:
+					_tube = {"pts": [], "d": 0.0}
+					for q in ch2:
+						_tube["pts"].append(stage.center(q))
+					hero.holder = self
+					Sfx.play("rift", -10.0)
+	elif hero.holder != self:
+		_tube.clear()
+	else:
+		_tube["d"] += 11.0 * dt
+		var pts: Array = _tube["pts"]
+		var left: float = _tube["d"]
+		var done := true
+		for i in pts.size() - 1:
+			var seg: float = pts[i].distance_to(pts[i + 1])
+			if left <= seg:
+				hero.global_position = pts[i].lerp(pts[i + 1], left / seg) - Vector3(0, hero.height() * 0.5, 0)
+				done = false
+				break
+			left -= seg
+		if done:
+			var out_dir: Vector3 = (pts[-1] - pts[-2]).normalized()
+			hero.global_position = pts[-1] + out_dir * 0.95 - Vector3(0, hero.height() * 0.5, 0)
+			hero.holder = null
+			hero.velocity = out_dir * 9.0 + (Vector3(0, 4.0, 0) if absf(out_dir.y) < 0.5 else Vector3.ZERO)
+			hero.twirl_air_ready = true
+			hero.jump_cut_off()
+			_tube.clear()
+			_tube_cd = 0.7
+			_burst(hero.global_position + Vector3(0, 0.5, 0), Color(0.6, 0.9, 1.0), 8)
 	# updrafts push the hero up while he is in the column
 	for uc: Vector3i in _updrafts:
 		var hp2 := hero.global_position

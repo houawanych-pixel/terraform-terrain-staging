@@ -295,6 +295,23 @@ func run(m: Node3D) -> void:
 	await snap("24_mech_bosses")
 	for c3 in [Vector3i(20, 1, 28), Vector3i(24, 1, 29), Vector3i(16, 1, 29)]:
 		st.set_cell(c3, null)
+	var extra := []
+	st.set_cell(Vector3i(20, 1, 28), {"p": "seesaw", "r": 0}); extra.append(Vector3i(20, 1, 28))
+	for y5 in range(1, 6):
+		st.set_cell(Vector3i(16, y5, 30), {"p": "stone", "r": 0}); extra.append(Vector3i(16, y5, 30))
+	st.set_cell(Vector3i(17, 5, 30), {"p": "stone", "r": 0}); extra.append(Vector3i(17, 5, 30))
+	st.set_cell(Vector3i(17, 4, 30), {"p": "claw", "r": 0}); extra.append(Vector3i(17, 4, 30))
+	for x5 in range(22, 26):
+		st.set_cell(Vector3i(x5, 2, 30), {"p": "tube", "r": 0}); extra.append(Vector3i(x5, 2, 30))
+	st.set_cell(Vector3i(25, 3, 30), {"p": "tube", "r": 0}); extra.append(Vector3i(25, 3, 30))
+	st.flush()
+	ed.focus = Vector3(19, 2, 27)
+	ed.dist = 11
+	ed.yaw = 0.2
+	await wait(6)
+	await snap("25_new_gizmos")
+	for c4 in extra:
+		st.set_cell(c4, null)
 	st.flush()
 	ed.part = "grub"
 	await click(ed._toggle_btn_rules.get_global_rect().get_center())
