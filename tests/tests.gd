@@ -103,6 +103,8 @@ func run(m: Node3D) -> void:
 	await t_v10()
 	print("== Seesaw, swinging claw, rail cart, glass tube ==")
 	await t_v14()
+	print("== Noct, Veil and Nova ==")
+	await t_heroes3()
 	print("== Bolt and Blade ==")
 	await t_bolt_blade()
 	print("== Puff hero ==")
@@ -1353,6 +1355,106 @@ func t_v14() -> void:
 	await frames(3)
 	ok(rode and h.holder == null and h.global_position.x > 12.8, "walking into a glass tube carries the hero through and shoots him out the far end (x %.1f)" % h.global_position.x)
 	main.stop_play()
+
+func t_heroes3() -> void:
+	# Noct: backdash, double jump into bat flight
+	arena()
+	stage.rules["hero"] = "noct"
+	var h := await play()
+	ok(h.kind == "noct" and h._rig.cape != null and h._rig.gear_kind == "gear_sword" and h._bat_node != null, "Noct is the rigged hero with a long sword and a cape")
+	drop_at(h, Vector3(10.5, 1.0, 7.5))
+	h.facing = 0.0
+	await frames(8)
+	var x0: float = h.global_position.x
+	Ctl.press("pound")
+	await frames(3)
+	await tap("jump", 2)
+	Ctl.release("pound")
+	await frames(3)
+	ok(h.guard_t > 0.0 and h.is_on_floor(), "crouch standing still then Jump is a backdash that can't be hit")
+	await frames(20)
+	ok(h.global_position.x < x0 - 1.5, "the backdash slips him backward (%.1f)" % (x0 - h.global_position.x))
+	await frames(20)
+	await tap("jump", 20)
+	await frames(8)
+	Ctl.press("jump")
+	await frames(40)
+	ok(h.bat and h._bat_node.visible and not h._rig.visible, "holding Jump after the second jump turns him into a bat")
+	var y_a: float = h.global_position.y
+	go(Vector3.RIGHT)
+	await frames(40)
+	ok(h.bat and absf(h.global_position.y - y_a) < 1.0 and h.velocity.x > 6.0, "the bat flies level where he steers")
+	Ctl.release("jump")
+	go(Vector3.ZERO)
+	await frames(4)
+	ok(not h.bat and h._rig.visible, "letting go of Jump drops out of bat form")
+	await frames(60)
+	main.stop_play()
+	# Veil: the sword takes the enemy's power
+	arena()
+	stage.rules["hero"] = "veil"
+	put(Vector3i(8, 1, 7), "scrapbot")
+	pen(Vector3i(8, 1, 7))
+	put(Vector3i(9, 1, 7), "stone")
+	h = await play()
+	drop_at(h, Vector3(6.6, 1.0, 7.5))
+	h.facing = 0.0
+	await frames(5)
+	await tap("fire", 2)
+	await frames(14)
+	ok((foe("scrapbot") == null or not foe("scrapbot").alive) and h.power == 2, "Veil's sword cuts an enemy down and takes its power (a scrap bot gives Ember)")
+	main.stop_play()
+	# Nova: spin jump, ball, bombs
+	arena()
+	stage.rules["hero"] = "nova"
+	put(Vector3i(13, 1, 7), "bramble")
+	pen(Vector3i(13, 1, 7))
+	put(Vector3i(14, 1, 7), "stone")
+	put(Vector3i(16, 1, 4), "brick")
+	h = await play()
+	ok(h.kind == "nova" and h._ball_node != null and h._rig.gear_kind == "gear_blaster", "Nova is the rigged hero in orange with an arm cannon")
+	drop_at(h, Vector3(4.5, 1.0, 4.5))
+	await frames(5)
+	go(Vector3.RIGHT)
+	await frames(8)
+	await tap("jump", 3)
+	var spun: bool = h.spinning
+	await frames(40)
+	go(Vector3.ZERO)
+	# come down on the spiky enemy mid-spin
+	var br: Node3D = foe("bramble")
+	drop_at(h, br.global_position + Vector3(0, 2.2, 0))
+	h.move = "spin"
+	var hit_air := false
+	for i in 30:
+		await frames(1)
+		if not hit_air and not br.alive:
+			hit_air = not h.is_on_floor()
+			break
+	ok(spun, "a running jump tucks Nova into a spin")
+	ok(hit_air and not h.dead and h.invuln <= 0.0, "the spin knocks out a spiky enemy it touches, with no harm to Nova")
+	await frames(40)
+	drop_at(h, Vector3(15.3, 1.0, 4.5))
+	await frames(6)
+	Ctl.press("pound")
+	await frames(4)
+	ok(h.ball and h._ball_node.visible and not h._rig.visible, "holding Pound on the ground rolls Nova into a ball")
+	go(Vector3.BACK)
+	await frames(10)
+	ok(Vector2(h.velocity.x, h.velocity.z).length() > 4.0, "the ball keeps rolling")
+	go(Vector3.ZERO)
+	drop_at(h, Vector3(15.4, 1.0, 4.5))
+	await frames(8)
+	await tap("fire", 2)
+	await frames(55)
+	ok(stage.part_at(Vector3i(16, 1, 4)) == "" and h.global_position.y > 1.3, "Fire in ball form lays a bomb: it breaks the brick and pops the ball into the air")
+	Ctl.release("pound")
+	await frames(40)
+	await tap("fire", 2)
+	await frames(3)
+	ok(shot() != null and shot().kind == "pellet", "standing up, Fire shoots the arm cannon")
+	main.stop_play()
+	stage.rules["hero"] = "runner"
 
 func t_bolt_blade() -> void:
 	# Bolt: pellets, charged blast, dash

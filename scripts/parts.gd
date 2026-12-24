@@ -29,8 +29,9 @@ const NEED_TEXT := {"goal": "Reach the goal", "coins": "Collect every coin, then
 ## Blocks that turn into moving platforms when set on top of a rail.
 const RAIL_BLOCKS := ["ground", "stone", "brick", "ice", "spikes"]
 ## Heroes to play as. The runner is the rigged model with the full move set; Puff is a round floater that flaps and inhales.
-const HEROES := ["runner", "puff", "bolt", "blade"]
-const HERO_NAMES := {"runner": "Runner", "puff": "Puff (floats and inhales)", "bolt": "Bolt (blaster arm)", "blade": "Blade (energy sword)"}
+const HEROES := ["runner", "puff", "bolt", "blade", "noct", "veil", "nova"]
+const HERO_NAMES := {"runner": "Runner", "puff": "Puff (floats and inhales)", "bolt": "Bolt (blaster arm)", "blade": "Blade (energy sword)",
+	"noct": "Noct (dark sword, bat form)", "veil": "Veil (sword that takes enemy powers)", "nova": "Nova (arm cannon, ball form, spin jump)"}
 ## What makes each hero different. fire: what the Fire button does; dash: crouch + jump while running is a ground dash;
 ## air_jumps: extra jumps in the air; tint and gear dress the shared rigged model so every hero uses the same motion clips.
 const HERO_KITS := {
@@ -38,6 +39,12 @@ const HERO_KITS := {
 	"puff": {},
 	"bolt": {"fire": "blaster", "dash": true, "tint": Color(0.3, 0.55, 1.0), "gear": "gear_blaster"},
 	"blade": {"fire": "sword", "dash": true, "air_jumps": 1, "tint": Color(1.0, 0.38, 0.32), "gear": "gear_saber"},
+	# backdash: crouch + jump standing still slips backward; bat: hold Jump after the second jump to fly as a bat
+	"noct": {"fire": "sword", "air_jumps": 1, "backdash": true, "bat": true, "tint": Color(0.3, 0.28, 0.42), "gear": "gear_sword", "cape": Color(0.13, 0.08, 0.2)},
+	# souls: an enemy cut down by the sword gives up its power
+	"veil": {"fire": "sword", "air_jumps": 1, "backdash": true, "souls": true, "tint": Color(0.95, 0.97, 1.1), "gear": "gear_sword", "cape": Color(0.9, 0.92, 1.0)},
+	# spin: a running jump is a spin that knocks out what it touches; ball: crouch rolls as a ball, Fire drops a bomb
+	"nova": {"fire": "blaster", "spin": true, "ball": true, "tint": Color(1.0, 0.55, 0.12), "gear": "gear_blaster"},
 }
 ## What Puff gains by swallowing an enemy it has inhaled: a power number, or "shield".
 const SWALLOW := {"grub": 1, "scrapbot": 2, "lobber": 2, "bramble": 3, "snapper": 3, "flit": 4, "shade": 4, "shellback": "shield", "ironcap": "shield"}

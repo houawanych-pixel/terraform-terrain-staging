@@ -43,11 +43,13 @@ var full_t := 0.0
 var gear: Node3D
 var gear_kind := ""
 var _gear_scale := 1.0
+var cape: Node3D
+var cape_lift := 0.0        # 0 hangs straight down, 1 streams out behind
 var _blade := Vector3(0.45, -0.85, 0.2).normalized()
 const MeshLib2 = preload("res://scripts/mesh_lib.gd")
 
 ## Tints the model and puts a piece of gear on the right arm.
-func dress(tint, gear_name: String) -> void:
+func dress(tint, gear_name: String, cape_col = null) -> void:
 	if tint != null:
 		for mi: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 			for si in mi.mesh.get_surface_count():
@@ -56,6 +58,13 @@ func dress(tint, gear_name: String) -> void:
 					var m2: BaseMaterial3D = m.duplicate()
 					m2.albedo_color = m2.albedo_color.lerp(m2.albedo_color * (tint as Color) * 1.25, 0.85)
 					mi.set_surface_override_material(si, m2)
+	if cape_col != null:
+		cape = MeshLib2.prop("cape")
+		for mi2: MeshInstance3D in cape.find_children("*", "MeshInstance3D", true, false):
+			var cmat: BaseMaterial3D = mi2.material_override.duplicate() if mi2.material_override != null else mi2.get_active_material(0).duplicate()
+			cmat.albedo_color = cape_col
+			mi2.material_override = cmat
+		sk.add_child(cape)
 	if gear_name != "":
 		gear_kind = gear_name
 		gear = MeshLib2.prop(gear_name)
@@ -65,6 +74,10 @@ func dress(tint, gear_name: String) -> void:
 		_gear_scale = (2.35 * fore / 0.36) if gear_name == "gear_blaster" else (4.2 * fore / 0.6)
 
 func _place_gear(pose: Dictionary, dt: float) -> void:
+	if cape != null:
+		var neck: Vector3 = sk.get_bone_global_pose(idx["Spine02"]).origin
+		var back := Basis(Vector3.BACK, -(0.12 + cape_lift * 1.0))      # swings up behind (hero faces +X)
+		cape.transform = Transform3D(back.scaled(Vector3.ONE * (hip_rest / 0.6)), neck + Vector3(-0.07, 0.1, 0) * (hip_rest / 0.6))
 	if gear == null:
 		return
 	if gear_kind == "gear_blaster":

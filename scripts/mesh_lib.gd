@@ -467,6 +467,39 @@ static func coin_node() -> Node3D:
 static func prop(part: String, variant := "") -> Node3D:
 	var n := Node3D.new()
 	match part:
+		"gear_sword":
+			# a steel long sword along +Y from the hand
+			n.add_child(_mi(lathe([Vector2(0.0, -0.12), Vector2(0.03, -0.11), Vector2(0.018, -0.09), Vector2(0.018, 0.03), Vector2(0.0, 0.035)], 8), _mat(Color(0.3, 0.2, 0.12), 0.7)))
+			var guard := PackedVector2Array([Vector2(-0.11, 0.03), Vector2(0.11, 0.03), Vector2(0.13, 0.07), Vector2(0.03, 0.06), Vector2(-0.03, 0.06), Vector2(-0.13, 0.07)])
+			n.add_child(_mi(plate([guard], 0.03), _mat(Color(0.85, 0.7, 0.25), 0.3, 0.0, 0.8), Vector3(0, 0, -0.015)))
+			n.add_child(_mi(lathe([Vector2(0.0, 0.05), Vector2(0.034, 0.06), Vector2(0.03, 0.5), Vector2(0.0, 0.64)], 8), _mat(Color(0.82, 0.86, 0.92), 0.15, 0.15, 0.9), Vector3.ZERO, Vector3.ZERO, Vector3(1, 1, 0.3)))
+		"cape":
+			# hangs from the shoulders behind the hero (hero faces +X): narrow at the top, wide and ragged at the hem
+			var cp := PackedVector2Array([Vector2(-0.1, 0.0), Vector2(0.1, 0.0), Vector2(0.2, -0.28), Vector2(0.23, -0.52), Vector2(0.12, -0.47), Vector2(0.04, -0.55), Vector2(-0.05, -0.48), Vector2(-0.14, -0.55), Vector2(-0.23, -0.5), Vector2(-0.2, -0.28)])
+			var cm := _mat(Color(1, 1, 1), 0.8)
+			cm.cull_mode = BaseMaterial3D.CULL_DISABLED
+			n.add_child(_mi(plate([cp], 0.012), cm, Vector3.ZERO, Vector3(0, PI / 2, 0)))
+		"bat_form":
+			# a little bat: round body, ears, two wings the hero script flaps
+			var dark := _mat(Color(0.16, 0.1, 0.24), 0.7)
+			n.add_child(_mi(_ball(1.0), dark, Vector3(0, 0.5, 0), Vector3.ZERO, Vector3(0.2, 0.17, 0.17)))
+			for sz in [-1.0, 1.0]:
+				n.add_child(_mi(plate([PackedVector2Array([Vector2(0, 0), Vector2(0.07, 0.0), Vector2(0.04, 0.12)])], 0.02), dark, Vector3(0.08, 0.62, 0.07 * sz)))
+				n.add_child(_mi(_ball(1.0), _mat(Color(1.0, 0.25, 0.25), 0.3, 1.5), Vector3(0.17, 0.54, 0.06 * sz), Vector3.ZERO, Vector3.ONE * 0.025))
+				var wing := Node3D.new()
+				wing.name = "WingL" if sz < 0 else "WingR"
+				wing.position = Vector3(0, 0.52, 0.12 * sz)
+				var wp := PackedVector2Array([Vector2(0, 0.05), Vector2(0.2, 0.16), Vector2(0.48, 0.1), Vector2(0.4, -0.02), Vector2(0.3, 0.02), Vector2(0.22, -0.06), Vector2(0.12, 0.0), Vector2(0.0, -0.07)])
+				wing.add_child(_mi(plate([wp], 0.012), dark, Vector3.ZERO, Vector3(0, -PI / 2 * sz, 0)))
+				n.add_child(wing)
+		"ball_form":
+			# the hero curled into an armoured ball: orange shell with a glowing band
+			n.add_child(_mi(_ball(1.0, 14), _mat(Color(1.0, 0.55, 0.12), 0.35, 0.0, 0.4), Vector3(0, 0.3, 0), Vector3.ZERO, Vector3.ONE * 0.3))
+			n.add_child(_mi(lathe([Vector2(0.295, -0.035), Vector2(0.31, 0.0), Vector2(0.295, 0.035)], 14), _mat(Color(0.4, 1.0, 0.9), 0.2, 2.0), Vector3(0, 0.3, 0), Vector3(PI / 2, 0, 0)))
+			n.add_child(_mi(lathe([Vector2(0.295, -0.035), Vector2(0.31, 0.0), Vector2(0.295, 0.035)], 14), _mat(Color(0.75, 0.2, 0.1), 0.4), Vector3(0, 0.3, 0)))
+		"bomb":
+			n.add_child(_mi(_ball(1.0), _mat(Color(0.5, 1.0, 0.95), 0.2, 2.5), Vector3(0, 0.15, 0), Vector3.ZERO, Vector3.ONE * 0.13))
+			n.add_child(_mi(lathe([Vector2(0.15, -0.02), Vector2(0.17, 0.0), Vector2(0.15, 0.02)], 10), _mat(Color(1.0, 0.6, 0.15), 0.4), Vector3(0, 0.15, 0)))
 		"gear_blaster":
 			# an arm cannon, built along +Y from the elbow: fat sleeve, ribbed muzzle, glowing core
 			var shell := _mat(Color(0.2, 0.45, 0.95), 0.35, 0.0, 0.4)

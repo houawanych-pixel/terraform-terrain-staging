@@ -34,6 +34,17 @@ var _slash_hit := true
 var _combo_t := 0.0
 var shoot_t := 0.0         # arm stays aimed for a moment after a shot
 var _arc: Node3D
+var bat := false           # Noct flying as a bat
+var bat_left := 3.0        # seconds of bat flight left until the next landing
+var ball := false          # Nova rolled into a ball
+var spinning := false      # Nova's spin jump: knocks out what it touches
+var bomb_pop := false      # a bomb just threw the ball into the air
+var guard_t := 0.0         # can't be hurt for a moment (backdash)
+var _back := false         # the dash in progress is a backdash
+var _bat_node: Node3D
+var _ball_roll := 0.0
+var _bat_t := 0.0
+var _ball_node: Node3D
 const SLASH_LEN := [0.0, 0.3, 0.34, 0.5]
 const SLASH_HIT := [0.0, 0.1, 0.1, 0.2]
 const SLASH_CLIP := ["", "ual_slash_a", "ual_slash_b", "ual_dash_slash"]
@@ -106,7 +117,15 @@ func _ready() -> void:
 			_rig.queue_free()
 			_rig = null
 		elif not kit.is_empty():
-			_rig.dress(kit.get("tint"), String(kit.get("gear", "")))
+			_rig.dress(kit.get("tint"), String(kit.get("gear", "")), kit.get("cape"))
+	if kit.get("bat", false):
+		_bat_node = MeshLib.prop("bat_form")
+		_bat_node.visible = false
+		_pivot.add_child(_bat_node)
+	if kit.get("ball", false):
+		_ball_node = MeshLib.prop("ball_form")
+		_ball_node.visible = false
+		_pivot.add_child(_ball_node)
 	var scn: PackedScene = load("res://assets/character.glb") if _rig == null and _puff == null else null
 	if scn != null:
 		_model = scn.instantiate()
@@ -203,6 +222,8 @@ func _physics_process(dt: float) -> void:
 		flaps = 0
 		puffed = false
 		air_jumps = int(kit.get("air_jumps", 0))
+		bat = false
+		bat_left = 3.0
 		if not _was_floor:
 			_chain_t = 0.2          # landed: a jump right now carries on the chain
 			move = ""
@@ -236,12 +257,33 @@ func _physics_process(dt: float) -> void:
 		_skid_t = 0.25             # stick slammed the other way: a jump now is a side flip
 		_skid_dir = dir.normalized()
 	dash_t = maxf(0.0, dash_t - dt)
-	if pounding:
+	guard_t = maxf(0.0, guard_t - dt)
+	if dash_t <= 0.0:
+		_back = false
+	ball = crouching and kit.get("ball", false)
+	spinning = move == "spin" and not on_floor and not pounding
+	if spinning and enemies != null:
+		for e in enemies.get_children():
+			if e.has_method("hit_by") and e.alive and e.get("kind") != "boss" and (e.global_position + Vector3(0, 0.4, 0)).distance_to(global_position + Vector3(0, height() * 0.5, 0)) < 1.05:
+				e.hit_by("blast")
+	# bat form: after the second jump, keep Jump held to fly
+	if kit.get("bat", false) and not on_floor and air_jumps == 0 and Ctl.held["jump"] and vy < 2.0 and bat_left > 0.0 and not pounding and not swimming:
+		if not bat:
+			sfx("flap")
+		bat = true
+	elif bat:
+		bat = false
+	if bat:
+		bat_left -= dt
+		hv = hv.move_toward(dir * 7.5, 30.0 * dt)
+	elif pounding:
 		hv = Vector3.ZERO
 		dash_t = 0.0
 	elif dash_t > 0.0 and on_floor:
 		hv = _dash_dir * 12.0                            # a ground dash holds its speed
 		crouching = false
+	elif crouching and kit.get("ball", false):
+		hv = hv.move_toward(dir * RUN * 0.95, 30.0 * dt)       # the ball keeps rolling
 	elif crouching:
 		hv = hv.move_toward(Vector3.ZERO, 9.0 * dt)      # slide to a stop
 	elif move == "backflip" and not on_floor and dir.length() < 0.2:
@@ -307,6 +349,17 @@ func _physics_process(dt: float) -> void:
 				vy = 10.5
 				_jump_cut = false
 				dash_t = 0.0
+			elif crouching and kit.get("ball", false):
+				vy = JUMP                  # jumping out of the ball
+				jump_chain = 0
+			elif crouching and sp <= 3.0 and kit.get("backdash", false):
+				# backdash: crouch standing still, then jump - a quick slip backward that can't be hit
+				dash_t = 0.24
+				_back = true
+				_dash_dir = -fwd
+				guard_t = 0.3
+				hop = false
+				sfx("dash")
 			elif crouching and sp > 3.0:
 				# long jump: crouch while running, then jump - low and far
 				move = "long"
@@ -341,6 +394,8 @@ func _physics_process(dt: float) -> void:
 			else:
 				vy = JUMP
 				jump_chain = 1
+			if hop and move == "" and kit.get("spin", false) and sp > 2.0:
+				move = "spin"              # a running jump tucks into a spin
 			crouching = false
 			_skid_t = 0.0
 			_jump_buf = 0.0
@@ -408,15 +463,8 @@ func _physics_process(dt: float) -> void:
 				hud_changed.emit()
 			elif crouching:
 				# crouch with a mouthful to swallow it and take its power
-				var gain = Parts.SWALLOW.get(mouthful, 1)
+				_gain(mouthful)
 				mouthful = ""
-				if gain is String:
-					shield_t = 8.0
-					sfx("shield_get")
-				else:
-					set_power(maxi(power, int(gain)) if int(gain) == 1 else int(gain))
-					sfx("grow")
-				hud_changed.emit()
 		else:
 			var was_in := inhaling
 			inhaling = Ctl.held["fire"] and not pounding and not climbing
@@ -448,7 +496,19 @@ func _physics_process(dt: float) -> void:
 	var fwd3 := Vector3(cos(facing), 0, -sin(facing))
 	shoot_t = maxf(0.0, shoot_t - dt)
 	_combo_t = maxf(0.0, _combo_t - dt)
-	if fk == "blaster" and power < 2:
+	if fk == "blaster" and ball:
+		# in ball form Fire lays a bomb
+		if fire_now and fire_cd <= 0.0:
+			var bm = preload("res://scripts/bomb.gd").new()
+			bm.stage = stage
+			bm.enemies = enemies
+			bm.hero = self
+			get_parent().add_child(bm)
+			bm.global_position = global_position
+			fire_cd = 0.5
+			sfx("ui_place")
+		charge = 0.0
+	elif fk == "blaster" and power < 2:
 		# arm cannon: every tap is a fast pellet; hold and let go for a big blast
 		var muzzle := global_position + Vector3(0, height() * 0.62, 0) + fwd3 * 0.55
 		if fire_now and fire_cd <= 0.0:
@@ -491,7 +551,7 @@ func _physics_process(dt: float) -> void:
 		if charge >= CHARGE_TIME and not was:
 			sfx("charge")
 			hud_changed.emit()
-	if fire_up and not (fk == "blaster" and power < 2):
+	if fire_up and not (fk == "blaster" and (power < 2 or ball)):
 		if (power == 2 or power == 3) and fire_cd <= 0.0:
 			fire_cd = 0.35
 			var f := Vector3(cos(facing), 0, -sin(facing))
@@ -517,6 +577,9 @@ func _physics_process(dt: float) -> void:
 		else:
 			vy = -26.0
 			g = 0.0
+	if bat:
+		g = 0.0
+		vy = move_toward(vy, -0.7, 30.0 * dt)
 	if swimming and not pounding:
 		g = 9.0
 	if puffed and not pounding:
@@ -590,6 +653,10 @@ func _animate(dt: float, hv: Vector3) -> void:
 	var flip := 0.0
 	if not is_on_floor() and move in ["backflip", "sideflip", "triple"]:
 		flip = clampf(_move_t / 0.75, 0.0, 1.0) * TAU
+	elif spinning:
+		flip = fmod(_move_t * 15.0, TAU) + 0.001
+	elif ball and Vector3(velocity.x, 0, velocity.z).length() > 0.3:
+		_ball_roll = fmod(_ball_roll + Vector3(velocity.x, 0, velocity.z).length() * dt / 0.3, TAU)
 	var b := Basis(Vector3.UP, facing + _spin)
 	if flip > 0.0:
 		if move == "sideflip":
@@ -609,9 +676,25 @@ func _animate(dt: float, hv: Vector3) -> void:
 			st = "swim"
 		elif not is_on_floor() and move == "long":
 			st = "long"
-		elif not is_on_floor() and move != "":
+		elif not is_on_floor() and move != "" and move != "spin":
 			st = "flip"
-		_rig.full = "ual_slide" if dash_t > 0.0 else ""
+		elif spinning:
+			st = "crouch"
+		_rig.visible = not bat and not ball
+		_rig.cape_lift = lerpf(_rig.cape_lift, clampf(hv.length() / 9.0 + (0.5 if not is_on_floor() else 0.0), 0.0, 1.0), 1.0 - exp(-8.0 * dt))
+		if _bat_node != null:
+			_bat_node.visible = bat
+			if bat:
+				_bat_t += dt
+				var fl := sin(_bat_t * 22.0) * 0.7
+				_bat_node.get_node("WingL").rotation.x = fl
+				_bat_node.get_node("WingR").rotation.x = -fl
+				_bat_node.scale = Vector3.ONE * height() * 1.15
+		if _ball_node != null:
+			_ball_node.visible = ball
+			_ball_node.scale = Vector3.ONE * height() * 1.05
+			_ball_node.rotation.z = -_ball_roll
+		_rig.full = ("ual_crouch_idle" if _back else "ual_slide") if dash_t > 0.0 else ""
 		_rig.full_t = 0.35
 		if slash_t >= 0.0:
 			_rig.overlay = SLASH_CLIP[slash_n]
@@ -649,6 +732,17 @@ func _animate(dt: float, hv: Vector3) -> void:
 	var k := clampf(1.0 - (global_position.y - fy) * 0.08, 0.4, 1.0) * (1.0 if power == 0 else 1.4)
 	_shadow.scale = Vector3(k, 1, k)
 
+## Takes the power an enemy carries (Puff swallowing, Veil's sword): a power-up, or a spell of shield.
+func _gain(enemy_kind: String) -> void:
+	var gain = Parts.SWALLOW.get(enemy_kind, 1)
+	if gain is String:
+		shield_t = 8.0
+		sfx("shield_get")
+	else:
+		set_power(maxi(power, int(gain)) if int(gain) == 1 else int(gain))
+		sfx("grow")
+	hud_changed.emit()
+
 ## A sword stroke lands: everything alive in the arc in front is cut down (a boss takes a hit).
 func _cut(fwd: Vector3, reach: float) -> void:
 	if enemies == null:
@@ -664,8 +758,11 @@ func _cut(fwd: Vector3, reach: float) -> void:
 			continue
 		if flat.length() > 1.0 and flat.normalized().dot(fwd) < 0.15:
 			continue
+		var ek := String(e.get("kind"))
 		e.hit_by("star")
 		stage.fx.emit("spark", e.global_position + Vector3(0, 0.5, 0))
+		if kit.get("souls", false) and not e.alive and Parts.SWALLOW.has(ek):
+			_gain(ek)              # the fallen enemy's soul
 
 ## Puff has no skeleton, so it is moved as a soft body: squash and stretch, pattering feet, flapping arms.
 func _animate_puff(dt: float, hv: Vector3) -> void:
@@ -726,9 +823,10 @@ func bounce(strong := false) -> void:
 	twirl_air_ready = true
 
 func hurt(from: Vector3) -> void:
-	if invuln > 0.0 or dead or won or shield_t > 0.0:
+	if invuln > 0.0 or dead or won or shield_t > 0.0 or guard_t > 0.0 or spinning:
 		return
 	holder = null
+	bat = false
 	if power == 0:
 		die()
 		return
