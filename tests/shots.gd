@@ -51,6 +51,40 @@ func run(m: Node3D) -> void:
 		if main.icons.size() >= Parts.ORDER.size():
 			break
 		await wait(1)
+	if OS.get_environment("SHOT_ONLY").begins_with("hero:"):
+		for hk in OS.get_environment("SHOT_ONLY").substr(5).split(","):
+			ed._new_stage()
+			st.rules["hero"] = hk
+			main.start_play()
+			await pwait(8)
+			main.cam_chase = false
+			main.cam_dist = 4.2
+			main.cam_yaw = -PI / 2 + 2.2
+			main.cam_pitch = -0.2
+			main.hero.facing = 0.0
+			await pwait(20)
+			await wait(2)
+			await snap("33_%s_stand" % hk)
+			Ctl.press("fire")
+			await pwait(2)
+			Ctl.release("fire")
+			await pwait(6)
+			await wait(1)
+			await snap("34_%s_fire" % hk)
+			await pwait(30)
+			Ctl.press("jump")
+			await pwait(16)
+			Ctl.release("jump")
+			Ctl.press("fire")
+			await pwait(2)
+			Ctl.release("fire")
+			await pwait(5)
+			await wait(1)
+			await snap("35_%s_air" % hk)
+			main.stop_play()
+		st.rules["hero"] = "runner"
+		get_tree().quit(0)
+		return
 	if OS.get_environment("SHOT_ONLY") == "puff":
 		ed._new_stage()
 		st.rules["hero"] = "puff"

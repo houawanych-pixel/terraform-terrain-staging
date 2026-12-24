@@ -29,8 +29,16 @@ const NEED_TEXT := {"goal": "Reach the goal", "coins": "Collect every coin, then
 ## Blocks that turn into moving platforms when set on top of a rail.
 const RAIL_BLOCKS := ["ground", "stone", "brick", "ice", "spikes"]
 ## Heroes to play as. The runner is the rigged model with the full move set; Puff is a round floater that flaps and inhales.
-const HEROES := ["runner", "puff"]
-const HERO_NAMES := {"runner": "Runner", "puff": "Puff (floats and inhales)"}
+const HEROES := ["runner", "puff", "bolt", "blade"]
+const HERO_NAMES := {"runner": "Runner", "puff": "Puff (floats and inhales)", "bolt": "Bolt (blaster arm)", "blade": "Blade (energy sword)"}
+## What makes each hero different. fire: what the Fire button does; dash: crouch + jump while running is a ground dash;
+## air_jumps: extra jumps in the air; tint and gear dress the shared rigged model so every hero uses the same motion clips.
+const HERO_KITS := {
+	"runner": {},
+	"puff": {},
+	"bolt": {"fire": "blaster", "dash": true, "tint": Color(0.3, 0.55, 1.0), "gear": "gear_blaster"},
+	"blade": {"fire": "sword", "dash": true, "air_jumps": 1, "tint": Color(1.0, 0.38, 0.32), "gear": "gear_saber"},
+}
 ## What Puff gains by swallowing an enemy it has inhaled: a power number, or "shield".
 const SWALLOW := {"grub": 1, "scrapbot": 2, "lobber": 2, "bramble": 3, "snapper": 3, "flit": 4, "shade": 4, "shellback": "shield", "ironcap": "shield"}
 const LIMIT_TOTAL := 3000

@@ -32,6 +32,53 @@ var _phase := 0.0
 var _t := 0.0
 var _air_t := 0.0
 var _last := {}
+# other heroes share this model: a colour tint, a piece of gear in the right hand, and clips laid over the upper body
+const UPPER := ["Waist", "Spine01", "Spine02", "Head", "L_Upperarm", "L_Forearm", "R_Upperarm", "R_Forearm"]
+const RIGHT_ARM := ["R_Upperarm", "R_Forearm"]
+var overlay := ""           # a clip played over part of the body (a slash, an aim)
+var overlay_t := 0.0
+var overlay_bones: Array = UPPER
+var full := ""              # a clip that takes the whole body (a dash)
+var full_t := 0.0
+var gear: Node3D
+var gear_kind := ""
+var _gear_scale := 1.0
+var _blade := Vector3(0.45, -0.85, 0.2).normalized()
+const MeshLib2 = preload("res://scripts/mesh_lib.gd")
+
+## Tints the model and puts a piece of gear on the right arm.
+func dress(tint, gear_name: String) -> void:
+	if tint != null:
+		for mi: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+			for si in mi.mesh.get_surface_count():
+				var m := mi.get_active_material(si)
+				if m is BaseMaterial3D:
+					var m2: BaseMaterial3D = m.duplicate()
+					m2.albedo_color = m2.albedo_color.lerp(m2.albedo_color * (tint as Color) * 1.25, 0.85)
+					mi.set_surface_override_material(si, m2)
+	if gear_name != "":
+		gear_kind = gear_name
+		gear = MeshLib2.prop(gear_name)
+		sk.add_child(gear)
+		# sized from the forearm, so it fits whatever scale the skeleton was built at
+		var fore: float = sk.get_bone_global_rest(idx["R_Hand"]).origin.distance_to(sk.get_bone_global_rest(idx["R_Forearm"]).origin)
+		_gear_scale = (2.35 * fore / 0.36) if gear_name == "gear_blaster" else (4.2 * fore / 0.6)
+
+func _place_gear(pose: Dictionary, dt: float) -> void:
+	if gear == null:
+		return
+	if gear_kind == "gear_blaster":
+		# the cannon sleeves the forearm
+		var elbow: Vector3 = sk.get_bone_global_pose(idx["R_Forearm"]).origin
+		var hand: Vector3 = sk.get_bone_global_pose(idx["R_Hand"]).origin
+		var d := (hand - elbow).normalized()
+		gear.transform = Transform3D(Basis(Quaternion(Vector3.UP, d)).scaled(Vector3.ONE * _gear_scale), elbow)
+	else:
+		# a blade follows the clip's own blade direction; between strokes it is carried low
+		var want: Vector3 = pose.get("blade", Vector3(0.45, -0.85, 0.2)).normalized() if overlay != "" or full != "" else Vector3(0.45, -0.85, 0.2).normalized()
+		_blade = _blade.slerp(want, 1.0 - exp(-22.0 * dt)).normalized()
+		var hand2: Vector3 = sk.get_bone_global_pose(idx["R_Hand"]).origin
+		gear.transform = Transform3D(Basis(Quaternion(Vector3.UP, _blade)).scaled(Vector3.ONE * _gear_scale), hand2)
 
 static func available() -> bool:
 	return ResourceLoader.exists(MODEL) and FileAccess.file_exists(CLIPS)
@@ -131,5 +178,17 @@ func tick(dt: float, speed: float, on_floor: bool, pounding: bool, state := "", 
 			_phase = fposmod(_phase + speed * dt / stride, 1.0)
 			pose = ClipPlayer.mix(clips.sample("ual_walk", _phase * walk_len), clips.sample("ual_jog", _phase * jog_len), k)
 		lift = float(pose.get("lift", 0.0))
-	apply(pose, dt)
+	if full != "" and clips.has(full):
+		pose = clips.sample(full, full_t)
+		lift = 0.0
+	if overlay != "" and clips.has(overlay):
+		var o: Dictionary = clips.sample(overlay, overlay_t)
+		pose = pose.duplicate()
+		for b in overlay_bones:
+			if o.has(b):
+				pose[b] = o[b]
+		if o.has("blade"):
+			pose["blade"] = o["blade"]
+	apply(pose, dt, 30.0 if overlay != "" else 16.0)
+	_place_gear(pose, dt)
 	model.position.y = lerpf(model.position.y, lift * hip_rest * size, 1.0 - exp(-20.0 * dt))

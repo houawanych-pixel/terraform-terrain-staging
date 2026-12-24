@@ -23,6 +23,21 @@ var inhaling := false
 var mouthful := ""         # the kind of enemy held in the mouth
 var _puff: Node3D
 var _puff_t := 0.0
+# hero kits (Parts.HERO_KITS)
+var kit := {}
+var air_jumps := 0         # extra jumps left in the air
+var dash_t := 0.0          # ground dash in progress
+var _dash_dir := Vector3.ZERO
+var slash_n := 0           # which stroke of the three-hit combo (1-3), 0 = none yet
+var slash_t := 0.0         # time into the current stroke; < 0 when not slashing
+var _slash_hit := true
+var _combo_t := 0.0
+var shoot_t := 0.0         # arm stays aimed for a moment after a shot
+var _arc: Node3D
+const SLASH_LEN := [0.0, 0.3, 0.34, 0.5]
+const SLASH_HIT := [0.0, 0.1, 0.1, 0.2]
+const SLASH_CLIP := ["", "ual_slash_a", "ual_slash_b", "ual_dash_slash"]
+const SLASH_CLIP_HIT := [0.0, 0.2667, 0.2667, 0.3333]
 var cam_yaw := 0.0
 var power := 0            # 0 small, 1 grown, 2 ember, 3 frost
 var charge := 0.0         # how long Fire has been held; past CHARGE_TIME the shot flies straight
@@ -79,6 +94,8 @@ func _ready() -> void:
 	add_child(_col)
 	_pivot = Node3D.new()
 	add_child(_pivot)
+	kit = Parts.HERO_KITS.get(kind, {})
+	slash_t = -1.0
 	if kind == "puff":
 		_puff = MeshLib.prop("puff_hero")
 		_pivot.add_child(_puff)
@@ -88,6 +105,8 @@ func _ready() -> void:
 		if not _rig.setup():
 			_rig.queue_free()
 			_rig = null
+		elif not kit.is_empty():
+			_rig.dress(kit.get("tint"), String(kit.get("gear", "")))
 	var scn: PackedScene = load("res://assets/character.glb") if _rig == null and _puff == null else null
 	if scn != null:
 		_model = scn.instantiate()
@@ -183,6 +202,7 @@ func _physics_process(dt: float) -> void:
 		twirling = 0.0
 		flaps = 0
 		puffed = false
+		air_jumps = int(kit.get("air_jumps", 0))
 		if not _was_floor:
 			_chain_t = 0.2          # landed: a jump right now carries on the chain
 			move = ""
@@ -215,8 +235,13 @@ func _physics_process(dt: float) -> void:
 	if on_floor and not crouching and hv.length() > 4.5 and dir.length() > 0.5 and dir.normalized().dot(hv.normalized()) < -0.6:
 		_skid_t = 0.25             # stick slammed the other way: a jump now is a side flip
 		_skid_dir = dir.normalized()
+	dash_t = maxf(0.0, dash_t - dt)
 	if pounding:
 		hv = Vector3.ZERO
+		dash_t = 0.0
+	elif dash_t > 0.0 and on_floor:
+		hv = _dash_dir * 12.0                            # a ground dash holds its speed
+		crouching = false
 	elif crouching:
 		hv = hv.move_toward(Vector3.ZERO, 9.0 * dt)      # slide to a stop
 	elif move == "backflip" and not on_floor and dir.length() < 0.2:
@@ -267,7 +292,22 @@ func _physics_process(dt: float) -> void:
 			var fwd := Vector3(cos(facing), 0, -sin(facing))
 			_jump_cut = true
 			_move_t = 0.0
-			if crouching and sp > 3.0:
+			var hop := true
+			if crouching and sp > 3.0 and kit.get("dash", false):
+				# dash: crouch while running, then jump - a fast low burst along the ground
+				dash_t = 0.36
+				_dash_dir = hv.normalized()
+				facing = atan2(-_dash_dir.z, _dash_dir.x)
+				hop = false
+				sfx("dash")
+			elif dash_t > 0.0:
+				# jumping out of a dash carries the speed: a long, flat leap
+				move = "long"
+				hv = _dash_dir * 11.5
+				vy = 10.5
+				_jump_cut = false
+				dash_t = 0.0
+			elif crouching and sp > 3.0:
 				# long jump: crouch while running, then jump - low and far
 				move = "long"
 				hv = hv.normalized() * 11.5
@@ -304,8 +344,9 @@ func _physics_process(dt: float) -> void:
 			crouching = false
 			_skid_t = 0.0
 			_jump_buf = 0.0
-			_coyote = 0.0
-			sfx("twirl" if move in ["backflip", "sideflip", "triple"] else "jump")
+			if hop:
+				_coyote = 0.0
+				sfx("twirl" if move in ["backflip", "sideflip", "triple"] else "jump")
 		elif kind == "puff" and not is_on_wall_only() and flaps < 6:
 			# Puff: every Jump in the air is a flap upward, six before it has to land
 			flaps += 1
@@ -316,6 +357,14 @@ func _physics_process(dt: float) -> void:
 			_jump_cut = false
 			_jump_buf = 0.0
 			sfx("flap")
+		elif air_jumps > 0 and not is_on_wall_only():
+			air_jumps -= 1             # a second jump in mid-air
+			vy = JUMP * 0.95
+			move = ""
+			twirling = 0.0
+			_jump_cut = true
+			_jump_buf = 0.0
+			sfx("jump")
 		elif is_on_wall_only():
 			var n := get_wall_normal()
 			n.y = 0
@@ -394,13 +443,55 @@ func _physics_process(dt: float) -> void:
 					e.global_position -= to.normalized() * 8.0 * dt       # drawn in
 	else:
 		inhaling = false
+	var fire_up := Ctl.take_release("fire")
+	var fk := String(kit.get("fire", ""))
+	var fwd3 := Vector3(cos(facing), 0, -sin(facing))
+	shoot_t = maxf(0.0, shoot_t - dt)
+	_combo_t = maxf(0.0, _combo_t - dt)
+	if fk == "blaster" and power < 2:
+		# arm cannon: every tap is a fast pellet; hold and let go for a big blast
+		var muzzle := global_position + Vector3(0, height() * 0.62, 0) + fwd3 * 0.55
+		if fire_now and fire_cd <= 0.0:
+			fired.emit(muzzle, fwd3, "pellet", true)
+			fire_cd = 0.14
+			shoot_t = 0.35
+			sfx("shot")
+		if Ctl.held["fire"]:
+			var was2 := charge >= CHARGE_TIME
+			charge += dt
+			shoot_t = maxf(shoot_t, 0.1)
+			if charge >= CHARGE_TIME and not was2:
+				sfx("charge")
+				hud_changed.emit()
+		if fire_up:
+			if charge >= CHARGE_TIME:
+				fired.emit(muzzle, fwd3, "blast", true)
+				shoot_t = 0.4
+				sfx("ember_blast")
+			charge = 0.0
+			hud_changed.emit()
+	elif fk == "sword":
+		# three-stroke combo; each stroke cuts whatever is in the arc in front
+		if fire_now and (slash_t < 0.0 or slash_t >= SLASH_LEN[slash_n] * 0.6):
+			slash_n = slash_n % 3 + 1 if _combo_t > 0.0 else 1
+			slash_t = 0.0
+			_slash_hit = false
+			_combo_t = SLASH_LEN[slash_n] + 0.4
+			sfx("twirl")
+		if slash_t >= 0.0:
+			slash_t += dt
+			if not _slash_hit and slash_t >= SLASH_HIT[slash_n]:
+				_slash_hit = true
+				_cut(fwd3, 2.5 if (slash_n == 3 or dash_t > 0.0) else 1.9)
+			if slash_t >= SLASH_LEN[slash_n]:
+				slash_t = -1.0
 	if Ctl.held["fire"] and (power == 2 or power == 3):
 		var was := charge >= CHARGE_TIME
 		charge += dt
 		if charge >= CHARGE_TIME and not was:
 			sfx("charge")
 			hud_changed.emit()
-	if Ctl.take_release("fire"):
+	if fire_up and not (fk == "blaster" and power < 2):
 		if (power == 2 or power == 3) and fire_cd <= 0.0:
 			fire_cd = 0.35
 			var f := Vector3(cos(facing), 0, -sin(facing))
@@ -520,7 +611,29 @@ func _animate(dt: float, hv: Vector3) -> void:
 			st = "long"
 		elif not is_on_floor() and move != "":
 			st = "flip"
+		_rig.full = "ual_slide" if dash_t > 0.0 else ""
+		_rig.full_t = 0.35
+		if slash_t >= 0.0:
+			_rig.overlay = SLASH_CLIP[slash_n]
+			_rig.overlay_t = slash_t * SLASH_CLIP_HIT[slash_n] / SLASH_HIT[slash_n]
+			_rig.overlay_bones = _rig.UPPER
+		elif shoot_t > 0.0:
+			_rig.overlay = "ual_pistol_aim"
+			_rig.overlay_t = 0.0
+			_rig.overlay_bones = _rig.RIGHT_ARM
+		else:
+			_rig.overlay = ""
 		_rig.tick(dt, hv.length(), is_on_floor(), pounding, st, _move_t)
+	if kit.get("fire", "") == "sword":
+		if _arc == null:
+			_arc = MeshLib.prop("slash_arc")
+			_pivot.add_child(_arc)
+		var showing: bool = slash_t >= SLASH_HIT[slash_n] - 0.05 and slash_t <= SLASH_HIT[slash_n] + 0.12 if slash_t >= 0.0 else false
+		_arc.visible = showing
+		if showing:
+			_arc.scale = Vector3.ONE * (1.25 if slash_n == 3 else 1.0) * height()
+			_arc.position = Vector3(0.45, height() * 0.55, 0)
+			_arc.rotation = Vector3([0.0, 0.5, -0.5, 1.45][slash_n], 0, 0)
 	if _anim != null:
 		var want := "idle"
 		if not is_on_floor():
@@ -535,6 +648,24 @@ func _animate(dt: float, hv: Vector3) -> void:
 	_shadow.global_position = Vector3(global_position.x, fy + 0.03, global_position.z)
 	var k := clampf(1.0 - (global_position.y - fy) * 0.08, 0.4, 1.0) * (1.0 if power == 0 else 1.4)
 	_shadow.scale = Vector3(k, 1, k)
+
+## A sword stroke lands: everything alive in the arc in front is cut down (a boss takes a hit).
+func _cut(fwd: Vector3, reach: float) -> void:
+	if enemies == null:
+		return
+	var from := global_position + Vector3(0, height() * 0.5, 0)
+	for e in enemies.get_children():
+		if not e.has_method("hit_by") or not e.alive:
+			continue
+		var to: Vector3 = e.global_position + Vector3(0, 0.4, 0) - from
+		var flat := Vector3(to.x, 0, to.z)
+		var r: float = reach + (1.0 if e.get("kind") == "boss" else 0.0)
+		if flat.length() > r or absf(to.y) > 2.0:
+			continue
+		if flat.length() > 1.0 and flat.normalized().dot(fwd) < 0.15:
+			continue
+		e.hit_by("star")
+		stage.fx.emit("spark", e.global_position + Vector3(0, 0.5, 0))
 
 ## Puff has no skeleton, so it is moved as a soft body: squash and stretch, pattering feet, flapping arms.
 func _animate_puff(dt: float, hv: Vector3) -> void:

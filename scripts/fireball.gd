@@ -14,11 +14,21 @@ func _ready() -> void:
 	var col := Color(1.0, 0.55, 0.1) if kind == "ember" else Color(0.45, 0.9, 1.0)
 	if kind == "star":
 		col = Color(1.0, 0.92, 0.3)
+	elif kind == "pellet" or kind == "blast":
+		col = Color(1.0, 0.95, 0.45)
 	var m := MeshLib._mi(MeshLib._ball(1.0), MeshLib._mat(col, 0.4, 2.0))
 	m.scale = Vector3.ONE * (0.24 if straight else 0.16)
+	if kind == "pellet":
+		m.scale = Vector3(0.2, 0.1, 0.1)          # a quick little bolt
+	elif kind == "blast":
+		m.scale = Vector3.ONE * 0.42
 	add_child(m)
 	if straight:
 		life = 1.6
+	if kind == "pellet":
+		life = 0.75
+		look_at_from_position(position, position + vel, Vector3.UP)
+		rotate_object_local(Vector3.UP, PI / 2)
 
 var _age := 0.0
 
@@ -36,7 +46,7 @@ func _physics_process(dt: float) -> void:
 	var np := global_position + vel * dt
 	var c: Vector3i = stage.cell_of(np)
 	_age += dt
-	if stage.wet(c) and (kind == "ember" or _age > 0.12):
+	if stage.wet(c) and not kind in ["pellet", "blast"] and (kind == "ember" or _age > 0.12):       # energy shots go through water
 		if kind != "frost" or stage.part_at(c) != "water":
 			Sfx.play("sizzle")
 		else:

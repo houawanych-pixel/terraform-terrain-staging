@@ -10,3 +10,5 @@ Consider supporting me on Patreon!
 
 https://www.patreon.com/quaternius
 
+
+Added 24 Dec 2026: sword, pistol, slide, throw and cast clips (ual_slash_a/b/c, ual_dash_slash, ual_sword_attack, ual_sword_idle, ual_pistol_aim, ual_pistol_shoot, ual_slide_start, ual_throw, ual_cast, ual_chop), the same CC0 Quaternius Universal Animation Library bake used in chronicle-clash-mg3d.

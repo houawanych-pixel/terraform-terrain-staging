@@ -328,7 +328,7 @@ func shot_hits(p: Vector3) -> bool:
 func hit_by(shot: String) -> bool:
 	if not alive:
 		return false
-	if shot == "star":
+	if shot == "star" or shot == "blast":
 		squash()             # a spat-out star knocks out anything it hits
 		return true
 	if shot == "frost":

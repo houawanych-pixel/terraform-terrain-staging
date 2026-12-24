@@ -467,6 +467,29 @@ static func coin_node() -> Node3D:
 static func prop(part: String, variant := "") -> Node3D:
 	var n := Node3D.new()
 	match part:
+		"gear_blaster":
+			# an arm cannon, built along +Y from the elbow: fat sleeve, ribbed muzzle, glowing core
+			var shell := _mat(Color(0.2, 0.45, 0.95), 0.35, 0.0, 0.4)
+			n.add_child(_mi(lathe([Vector2(0.0, -0.02), Vector2(0.075, 0.0), Vector2(0.095, 0.06), Vector2(0.1, 0.2), Vector2(0.085, 0.27), Vector2(0.1, 0.29), Vector2(0.1, 0.34), Vector2(0.07, 0.36), Vector2(0.0, 0.36)], 12), shell))
+			n.add_child(_mi(lathe([Vector2(0.0, 0.33), Vector2(0.055, 0.34), Vector2(0.055, 0.375), Vector2(0.0, 0.38)], 10), _mat(Color(0.5, 1.0, 1.0), 0.2, 2.5)))
+			n.add_child(_mi(lathe([Vector2(0.101, 0.1), Vector2(0.108, 0.12), Vector2(0.101, 0.14)], 12), _mat(Color(0.95, 0.85, 0.2), 0.3, 0.6)))
+		"gear_saber":
+			# an energy sword along +Y from the hand: grip, guard, long glowing blade
+			n.add_child(_mi(lathe([Vector2(0.0, -0.1), Vector2(0.022, -0.09), Vector2(0.02, 0.03), Vector2(0.045, 0.04), Vector2(0.045, 0.06), Vector2(0.0, 0.065)], 8), _mat(Color(0.25, 0.27, 0.33), 0.3, 0.0, 0.7)))
+			var glow := _mat(Color(0.3, 0.95, 0.5), 0.3, 1.1)
+			n.add_child(_mi(lathe([Vector2(0.0, 0.06), Vector2(0.024, 0.065), Vector2(0.028, 0.2), Vector2(0.024, 0.5), Vector2(0.0, 0.6)], 8), glow))
+		"slash_arc":
+			# the sweep of a sword stroke: a thin glowing crescent lying flat, opening toward +X
+			var pts := PackedVector2Array()
+			for i in 13:
+				var a := -1.1 + 2.2 * i / 12.0
+				pts.append(Vector2(cos(a), sin(a)) * 0.85)
+			for i in 13:
+				var a2 := 1.1 - 2.2 * i / 12.0
+				pts.append(Vector2(cos(a2) * 0.7 + 0.06, sin(a2) * 0.8))
+			var am := _mat(Color(0.5, 1.0, 0.7, 0.5), 0.3, 0.8)
+			am.cull_mode = BaseMaterial3D.CULL_DISABLED
+			n.add_child(_mi(plate([pts], 0.015), am, Vector3.ZERO, Vector3(-PI / 2, 0, 0)))
 		"puff_hero":
 			# an original round hero: mint body, leaf tuft, orange feet. Faces +X. Parts are named so the hero script can move them.
 			var body := Node3D.new()

@@ -8,6 +8,7 @@ What a full stage-maker toolbox needs, and where this game stands. Every part he
 - Hero moves: run, jump, twirl (safe on spikes), wall jump, ground pound, bouncing shot (tap), straight shot (hold, then let go), ladder climb, glide
 - Enemies: Grub, Bramble (spiked), Scrap bot (rebuilds), Iron cap (fireproof), Shellback (kick the shell), Flit (flyer), Shade (moves when your back is turned), Snapper (biting plant), Lobber (thrower). Walkers can be big, winged, or stacked on each other.
 - Bosses: five boss types on two rigged mech bodies: black-gold (Stalker, Gunner, Flyer) and blue-gold (Charger, Jumper), 3 stomps each
+- Heroes: Bolt (blue, arm cannon: tap for pellets, hold and release for a charged blast, crouch + jump while running is a dash) and Blade (red, energy sword: three-stroke combo, mid-air second jump, dash). Both use the shared rigged model and the same motion clips
 - Heroes (pick in Rules): Runner, and Puff - a round floater: Jump in the air flaps up to six times and drifts down, hold Fire to inhale an enemy, Fire again spits it as a star, crouch to swallow it for its power
 - Music: three styles (Bright, Dream, Robot), two tracks each taking turns, picked in Rules; the boss track fades in near a boss and out when it is beaten
 - Classic 3D moves: double and triple jump, long jump (crouch + jump while running), backflip (crouch + jump standing), side flip, wall kick, ground pound; Pound held on the ground is a crouch
