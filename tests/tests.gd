@@ -62,6 +62,7 @@ func run(m: Node3D) -> void:
 	stage = m.stage
 	ed = m.editor
 	Ctl.test_mode = true
+	main.cam_chase = false      # the scripted moves are in fixed stage directions
 	await frames(3)
 	if OS.get_environment("DBG_AUTO") != "":
 		var parts := OS.get_environment("DBG_AUTO").split(",")
@@ -96,6 +97,8 @@ func run(m: Node3D) -> void:
 	await t_v10()
 	print("== Seesaw, swinging claw, rail cart, glass tube ==")
 	await t_v14()
+	print("== Chase camera ==")
+	await t_cam()
 	print("== Water ==")
 	await t_water()
 	print("== Rails carry parts ==")
@@ -1335,6 +1338,40 @@ func t_v14() -> void:
 			break
 	await frames(3)
 	ok(rode and h.holder == null and h.global_position.x > 12.8, "walking into a glass tube carries the hero through and shoots him out the far end (x %.1f)" % h.global_position.x)
+	main.stop_play()
+
+func cam_behind(h: CharacterBody3D) -> float:
+	# 1 = the camera sits straight behind the way the hero is moving, -1 = straight in front
+	var off: Vector3 = main.cam.global_position - h.global_position
+	off.y = 0
+	var v := Vector3(h.velocity.x, 0, h.velocity.z)
+	return -off.normalized().dot(v.normalized())
+
+func t_cam() -> void:
+	arena()
+	var h := await play()
+	main.cam_chase = true
+	drop_at(h, Vector3(3.5, 1.0, 11.5))
+	await frames(4)
+	var early := 0.0
+	for i in 108:
+		go(Vector3(1, 0, -1).normalized())       # keep heading the same way across the stage, like a player steering for a goal
+		await frames(1)
+		if i == 8:
+			early = cam_behind(h)
+	ok(early < 0.8 and cam_behind(h) > 0.95, "the chase camera swings round behind the hero as he runs (%.2f -> %.2f)" % [early, cam_behind(h)])
+	go(Vector3.ZERO)
+	await frames(10)
+	var yaw0: float = main.cam_yaw
+	await frames(40)
+	ok(absf(main.cam_yaw - yaw0) < 0.01, "and holds still while he stands")
+	main.cam_chase = false
+	drop_at(h, Vector3(10.5, 1.0, 7.5))
+	yaw0 = main.cam_yaw
+	go(Vector3.BACK)
+	await frames(30)
+	go(Vector3.ZERO)
+	ok(absf(main.cam_yaw - yaw0) < 0.01, "with the camera set to Free it never turns by itself")
 	main.stop_play()
 
 func t_water() -> void:

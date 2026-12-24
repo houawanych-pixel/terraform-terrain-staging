@@ -196,6 +196,7 @@ func run(m: Node3D) -> void:
 	main.cam_yaw = 0.0
 	main.cam_pitch = -0.15
 	Ctl.test_mode = true
+	main.cam_chase = false      # the scripted moves are in fixed stage directions
 	Ctl.test_move = Vector2(1, 0)
 	await pwait(26)
 	await snap("10_hero_run_side")

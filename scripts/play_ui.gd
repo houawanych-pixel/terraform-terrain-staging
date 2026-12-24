@@ -10,6 +10,7 @@ var _stick_pos := Vector2.ZERO
 var _cam_id := -1
 var _btn_ids := {}
 var _edit_rect := Rect2(12, 12, 120, 56)
+var _cam_rect := Rect2(142, 12, 150, 56)
 const BTNS := [["jump", "Jump", Color(0.2, 0.7, 0.4)], ["twirl", "Twirl", Color(0.3, 0.6, 0.95)],
 	["pound", "Pound", Color(0.85, 0.5, 0.2)], ["fire", "Fire", Color(0.9, 0.3, 0.25)]]
 
@@ -29,6 +30,12 @@ func _input(event: InputEvent) -> void:
 			var p: Vector2 = event.position
 			if _edit_rect.has_point(p):
 				main.stop_play()
+				get_viewport().set_input_as_handled()
+				return
+			if _cam_rect.has_point(p):
+				main.cam_chase = not main.cam_chase
+				Sfx.play("ui_tap", -10.0)
+				queue_redraw()
 				get_viewport().set_input_as_handled()
 				return
 			for i in BTNS.size():
@@ -76,6 +83,8 @@ func _draw() -> void:
 	var f := get_theme_default_font()
 	draw_style_box(_box(Color(0.09, 0.12, 0.19, 0.9)), _edit_rect)
 	draw_string(f, _edit_rect.position + Vector2(0, 36), "EDIT", HORIZONTAL_ALIGNMENT_CENTER, _edit_rect.size.x, 22, Color.WHITE)
+	draw_style_box(_box(Color(0.09, 0.12, 0.19, 0.9)), _cam_rect)
+	draw_string(f, _cam_rect.position + Vector2(0, 35), "CAM: CHASE" if main.cam_chase else "CAM: FREE", HORIZONTAL_ALIGNMENT_CENTER, _cam_rect.size.x, 18, Color(0.5, 1.0, 1.0) if main.cam_chase else Color.WHITE)
 	var hero = main.hero
 	if hero != null:
 		var r := Rect2(size.x * 0.5 - 170, 12, 340, 48)

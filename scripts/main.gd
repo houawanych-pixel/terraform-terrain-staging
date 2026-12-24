@@ -16,6 +16,8 @@ var icons := {}
 var cam_yaw := -PI / 2
 var cam_pitch := -0.42
 var cam_dist := 9.5
+var cam_chase := true      # chase camera: swings round behind the hero as he runs (off = free camera only)
+var _cam_manual_t := 0.0   # after the player turns the camera by hand, the chase waits a moment
 var headless := false
 var switch_t := 0.0
 var _sw_bricks := []
@@ -233,6 +235,8 @@ func start_play() -> void:
 	hero.global_position = Vector3(sc.x + 0.5, sc.y + 0.05, sc.z + 0.5)
 	hero.facing = -sr * PI / 2
 	cam_yaw = -PI / 2 - sr * PI / 2
+	cam_pitch = -0.42
+	_cam_manual_t = 0.0
 	hero.died.connect(func(): _restart_t = 1.0; play_ui.banner = "Try again"; play_ui.queue_redraw())
 	hero.reached_goal.connect(func(): _win_t = 2.5; play_ui.banner = "Stage clear!"; play_ui.queue_redraw())
 	hero.hud_changed.connect(func(): play_ui.queue_redraw())
@@ -722,9 +726,22 @@ func _process(dt: float) -> void:
 	if mode != "play" or hero == null:
 		return
 	var cv := Ctl.get_cam()
+	if cv.length() > 0.1 or Ctl.cam_delta.length() > 0.5:
+		_cam_manual_t = 1.5
+	_cam_manual_t = maxf(0.0, _cam_manual_t - dt)
 	cam_yaw -= cv.x * dt * 2.6 + Ctl.cam_delta.x * 0.006
 	cam_pitch = clampf(cam_pitch + cv.y * dt * 1.4 - Ctl.cam_delta.y * 0.004, -1.2, 0.15)
 	Ctl.cam_delta = Vector2.ZERO
+	if cam_chase and _cam_manual_t <= 0.0 and not hero.dead and hero.holder == null:
+		# swing round behind the way the hero is running; slowly when he runs at the camera, so it never whips
+		var hv := Vector3(hero.velocity.x, 0, hero.velocity.z)
+		if hv.length() > 1.5:
+			var behind := -PI / 2 + atan2(-hv.z, hv.x)
+			var diff := angle_difference(cam_yaw, behind)
+			var rate := 0.45 if absf(diff) > 2.3 else 1.7
+			rate *= 0.4 + 0.6 * maxf(0.0, cos(diff))       # running sideways turns it gently, so you don't spin in circles
+			cam_yaw += diff * (1.0 - exp(-rate * dt))
+			cam_pitch = lerpf(cam_pitch, -0.42, 1.0 - exp(-0.6 * dt))
 	_update_play_cam(minf(1.0, dt * 8.0))
 	_fire_cannons(dt)
 	var bn := boss_near()
