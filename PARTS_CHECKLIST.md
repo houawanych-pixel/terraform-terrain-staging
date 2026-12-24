@@ -16,7 +16,7 @@ What a full stage-maker toolbox needs, and where this game stands. Every part he
 
 ## Still to build
 - Gizmos: more blocks that keep their powers on a rail (bounce, burner, cannon)
-- Stage: sub-areas, auto-scroll, water / swimming
+- Stage: sub-areas, auto-scroll
 - Enemies: more kinds; any enemy riding in a cannon or a box
 - Bosses: three more humanoid mech models, so every boss type has its own body
 - Power-ups: more suits (climb, dig, shell helmet), extra life

@@ -1350,6 +1350,7 @@ func t_water() -> void:
 	var y0: float = h.global_position.y
 	await tap("jump", 2)
 	await frames(8)
+	ok(int(Sfx.counts.get("splash", 0)) >= 1 and int(Sfx.counts.get("swim", 0)) >= 1 and Sfx._streams.has("splash") and Sfx._streams.has("swim"), "water has its splash and swim-stroke sounds")
 	ok(h.global_position.y > y0 + 0.3 and h.swimming, "tapping Jump is a swim stroke upward")
 	drop_at(h, Vector3(8.8, 3.5, 7.5))
 	await frames(4)
