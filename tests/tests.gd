@@ -2,6 +2,7 @@ extends Node
 ## End-to-end checks: builds stages with the editor, then plays them with a scripted hero.
 
 const Demo = preload("res://scripts/demo.gd")
+const AutoBuild = preload("res://scripts/autobuild.gd")
 var main: Node3D
 var stage: Node3D
 var ed: Node
@@ -86,6 +87,8 @@ func run(m: Node3D) -> void:
 	await t_v10()
 	print("== Seesaw, swinging claw, rail cart, glass tube ==")
 	await t_v14()
+	print("== Auto build ==")
+	await t_auto()
 	print("== Sounds ==")
 	await t_sounds()
 	print("== Sample stage ==")
@@ -1320,6 +1323,90 @@ func t_v14() -> void:
 	await frames(3)
 	ok(rode and h.holder == null and h.global_position.x > 12.8, "walking into a glass tube carries the hero through and shoots him out the far end (x %.1f)" % h.global_position.x)
 	main.stop_play()
+
+## A simple runner: heads for the goal, hops gaps, walls and hurting floor. Kept unhurt so only the layout is judged.
+func bot_run(route: Array, max_frames: int) -> CharacterBody3D:
+	var h := await play()
+	var wp := 0
+	var held := 0
+	for i in max_frames:
+		if h.won or h.dead or wp >= route.size():
+			break
+		h.invuln = 2.0
+		var p: Vector3 = h.global_position
+		var to: Vector3 = route[wp] - p
+		to.y = 0
+		if to.length() < 0.5:
+			wp += 1
+			continue
+		var dir := to.normalized()
+		go(dir)
+		if h.is_on_floor() and held == 0:
+			var jump := h.is_on_wall()
+			for d in [0.7, 1.3]:
+				var a: Vector3 = p + dir * d + Vector3(0, 0.3, 0)
+				if stage.floor_below(a) < p.y - 1.6:
+					jump = true
+				if stage.part_at(stage.cell_of(a) + Vector3i(0, -1, 0)) in ["spikes", "burner"]:
+					jump = true
+			if jump:
+				Ctl.press("jump")
+				held = 16
+		if held > 0:
+			held -= 1
+			if held == 0:
+				Ctl.release("jump")
+		await frames(1)
+	Ctl.release("jump")
+	go(Vector3.ZERO)
+	return h
+
+func t_auto() -> void:
+	var foes := {}
+	var all_ok := true
+	var kinds := {}
+	for lv in AutoBuild.LEVELS:
+		foes[lv] = 0
+		for sd in [1, 2, 3, 4, 5, 6]:
+			if main.mode == "play":
+				main.stop_play()
+			var info: Dictionary = AutoBuild.build(stage, lv, sd)
+			foes[lv] += stage.count_enemies()
+			for k in info["chunks"]:
+				kinds[k] = true
+			if stage.find_part("start").size() != 1 or stage.find_part("goal").size() != 1 or stage.find_part("boss").size() != 1 or not info["checkpoint"] \
+					or stage.count_parts() > Parts.LIMIT_TOTAL or stage.count_enemies() > Parts.LIMIT_ENEMIES:
+				all_ok = false
+				print("    bad build ", lv, " seed ", sd, " parts ", stage.count_parts(), " enemies ", stage.count_enemies())
+	ok(all_ok, "every auto build has one start, a checkpoint, one boss and one goal, inside the parts limits")
+	ok(foes["easy"] < foes["medium"] and foes["medium"] < foes["hard"], "Medium has more enemies than Easy, and Hard more than Medium (%d / %d / %d over six stages)" % [foes["easy"], foes["medium"], foes["hard"]])
+	var len_e: int = AutoBuild.build(stage, "easy", 9)["chunks"].size()
+	var len_m: int = AutoBuild.build(stage, "medium", 9)["chunks"].size()
+	var len_h: int = AutoBuild.build(stage, "hard", 9)["chunks"].size()
+	ok(len_m > len_e + 3 and len_h > len_m + 3, "Medium is much longer than Easy, and Hard longer again (%d / %d / %d pieces)" % [len_e, len_m, len_h])
+	ok(kinds.size() >= 14, "the middle is put together from many different pieces (%d kinds seen)" % kinds.size())
+	var a1: Dictionary = AutoBuild.build(stage, "medium", 77)
+	var d1 := JSON.stringify(stage.to_data())
+	AutoBuild.build(stage, "medium", 78)
+	var d2 := JSON.stringify(stage.to_data())
+	AutoBuild.build(stage, "medium", 77)
+	ok(d1 != d2 and d1 == JSON.stringify(stage.to_data()) and a1["level"] == "medium", "each build is different, and the same number gives the same stage back")
+	for lv in AutoBuild.LEVELS:
+		var wins := 0
+		var where := ""
+		for sd in [11, 12, 13, 14]:
+			if main.mode == "play":
+				main.stop_play()
+			var inf: Dictionary = AutoBuild.build(stage, lv, sd)
+			var h := await bot_run(inf["route"], 4200)
+			if h.won:
+				wins += 1
+			else:
+				where += " seed %d stopped at %s dead %s;" % [sd, str(h.global_position), str(h.dead)]
+			main.stop_play()
+		ok(wins == 4, "a scripted hero can run every %s auto build from start to goal (%d of 4)%s" % [lv, wins, where])
+	ed.auto_build("hard", 5)
+	ok(ed.last_auto.get("level", "") == "hard" and stage.rules["time"] == 300 and stage.find_part("boss").size() == 1, "the editor's Auto build makes a Hard stage with its time limit")
 
 func t_sounds() -> void:
 	var missing := []

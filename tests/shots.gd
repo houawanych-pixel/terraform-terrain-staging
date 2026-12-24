@@ -328,4 +328,32 @@ func run(m: Node3D) -> void:
 		await wait(4)
 		await snap("23_theme_" + th)
 	ed.cycle_theme()
+	# auto build: open the panel by touch, pick each level by touch
+	await click(ed._auto_btn.get_global_rect().get_center())
+	await wait(3)
+	print("E2E Auto button opens the auto build choices: ", ed._auto_panel.visible)
+	await snap("26_auto_panel")
+	var n_lv := 0
+	for lv in ["easy", "medium", "hard"]:
+		if not ed._auto_panel.visible:
+			await click(ed._auto_btn.get_global_rect().get_center())
+			await wait(3)
+		await click(ed._auto_btns[lv].get_global_rect().get_center())
+		await wait(4)
+		if ed.last_auto.get("level", "") == lv and st.find_part("boss").size() == 1 and not ed._auto_panel.visible:
+			n_lv += 1
+		ed.focus = Vector3(24, 1, 16)
+		ed.dist = 50
+		ed.yaw = 0.0
+		ed.pitch = -1.0
+		await wait(6)
+		await snap("27_auto_" + lv)
+	print("E2E tapping Easy, Medium and Hard each builds that stage: ", n_lv == 3)
+	ed.auto_build("hard", 5)
+	ed.focus = Vector3(26, 2, 16)
+	ed.dist = 16
+	ed.yaw = 0.5
+	ed.pitch = -0.6
+	await wait(6)
+	await snap("28_auto_hard_close")
 	get_tree().quit(0)

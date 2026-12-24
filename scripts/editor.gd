@@ -3,6 +3,7 @@ extends Node
 
 const MeshLib = preload("res://scripts/mesh_lib.gd")
 const Demo = preload("res://scripts/demo.gd")
+const AutoBuild = preload("res://scripts/autobuild.gd")
 const SAVE_PATH := "user://stages/stage1.json"
 const AXIS_COL := [Color(0.93, 0.26, 0.26), Color(0.3, 0.8, 0.3), Color(0.25, 0.5, 0.98)]
 const AXIS_NAME := ["X", "Y", "Z"]
@@ -42,6 +43,10 @@ var _count_lbl: Label
 var _part_btns := {}
 var _cat_btns := {}
 var _rules_panel: PanelContainer
+var _auto_panel: PanelContainer
+var _auto_btn: Button
+var _auto_btns := {}
+var last_auto := {}
 var _toggle_btn_rules: Button
 var _time_btn: Button
 var _need_btn: Button
@@ -223,6 +228,7 @@ func _build_ui() -> void:
 	_count_lbl.add_theme_font_size_override("font_size", 15)
 	th.add_child(_count_lbl)
 	_toggle_btn_rules = _btn("Rules", _toggle_rules, th, Vector2(74, 64))
+	_auto_btn = _btn("Auto", _toggle_auto, th, Vector2(70, 64))
 	_btn("New", _new_stage, th, Vector2(70, 64))
 	_btn("Save", _save, th, Vector2(70, 64))
 	_btn("Load", _load, th, Vector2(70, 64))
@@ -336,6 +342,24 @@ func _build_ui() -> void:
 	_rules_panel.visible = false
 	_rules_refresh()
 
+	_auto_panel = PanelContainer.new()
+	root.add_child(_auto_panel)
+	_auto_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
+	_auto_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_auto_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_panels.append(_auto_panel)
+	var avb := VBoxContainer.new()
+	_auto_panel.add_child(avb)
+	var al := Label.new()
+	al.text = "Auto build - makes a whole stage for you (replaces this one)"
+	al.add_theme_color_override("font_color", Color(0.4, 1.0, 1.0))
+	avb.add_child(al)
+	_auto_btns["easy"] = _btn("Easy - a short, straightforward run to a boss", auto_build.bind("easy"), avb, Vector2(460, 56))
+	_auto_btns["medium"] = _btn("Medium - twice as long, a lot more in the way", auto_build.bind("medium"), avb, Vector2(460, 56))
+	_auto_btns["hard"] = _btn("Hard - three times as long, narrow and nasty", auto_build.bind("hard"), avb, Vector2(460, 56))
+	_btn("Cancel", _toggle_auto, avb, Vector2(460, 50))
+	_auto_panel.visible = false
+
 	_parts_panel = PanelContainer.new()
 	root.add_child(_parts_panel)
 	_parts_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
@@ -405,6 +429,7 @@ func _toggle_rules() -> void:
 	Sfx.play("ui_open", -12.0)
 	_rules_panel.visible = not _rules_panel.visible
 	_parts_panel.visible = false
+	_auto_panel.visible = false
 	_rules_refresh()
 
 func _rules_refresh() -> void:
@@ -884,6 +909,27 @@ func _turn(kind_only := false) -> void:
 func select_cell(c: Vector3i) -> void:
 	sel = {"o": c, "s": Vector3i.ONE}
 	_status_update()
+
+func _toggle_auto() -> void:
+	Sfx.play("ui_open", -12.0)
+	_auto_panel.visible = not _auto_panel.visible
+	_parts_panel.visible = false
+	_rules_panel.visible = false
+
+## Builds a fresh random stage at the chosen level. Tap again for a different one.
+func auto_build(level: String, seed_n := -1) -> void:
+	if seed_n < 0:
+		seed_n = randi() % 1000000
+	last_auto = AutoBuild.build(stage, level, seed_n)
+	main.apply_theme()
+	undo_stack.clear()
+	sel = null
+	_auto_panel.visible = false
+	focus = last_auto["start"] + Vector3(5, 0, 0)
+	_update_count()
+	_rules_refresh()
+	Sfx.play("rebuild", -8.0)
+	_say("Auto build: %s stage made - press PLAY (tap Auto again for another)" % AutoBuild.NAMES[level])
 
 func _new_stage() -> void:
 	Demo.flat(stage)
