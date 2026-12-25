@@ -140,8 +140,10 @@ func count_enemies() -> int:
 	return n
 
 func clear_all() -> void:
-	for c in grid.keys():
-		set_cell(c, null)
+	# twice: a part that sat in water leaves the water behind on the first pass
+	for i in 2:
+		for c in grid.keys():
+			set_cell(c, null)
 
 func _update_prop(c: Vector3i) -> void:
 	if _props.has(c):
@@ -577,8 +579,16 @@ func to_data() -> Dictionary:
 	var list := []
 	for c in cells:
 		var d: Dictionary = cells[c]
-		list.append([c.x, c.y, c.z, d["p"], d.get("r", 0), d.get("c", "")])
-	return {"v": 1, "name": "Stage", "cells": list, "rules": rules}
+		var e := [c.x, c.y, c.z, d["p"], d.get("r", 0), d.get("c", "")]
+		if d.get("w", false):
+			e.append(1)
+		list.append(e)
+	return {"v": 2, "name": "Stage", "cells": list, "rules": rules}
+
+func _in_any_world(c: Vector3i) -> bool:
+	if c.x < 0 or c.x >= SIZE.x or c.y < 0 or c.y >= SIZE.y:
+		return false
+	return (c.z >= 0 and c.z < SIZE.z) or (c.z >= UNDER_Z and c.z < UNDER_Z + SIZE.z)
 
 func from_data(data: Dictionary) -> void:
 	clear_all()
@@ -586,17 +596,73 @@ func from_data(data: Dictionary) -> void:
 	var rd = data.get("rules")
 	if typeof(rd) == TYPE_DICTIONARY:
 		if Parts.THEME_LIST.has(String(rd.get("theme", "meadow"))):
-			rules["theme"] = String(rd["theme"])
-		rules["time"] = int(rd.get("time", 0))
+			rules["theme"] = String(rd.get("theme", "meadow"))
+		if Parts.THEME_LIST.has(String(rd.get("theme2", ""))):
+			rules["theme2"] = String(rd["theme2"])
+		rules["time"] = clampi(int(rd.get("time", 0)), 0, 999)
 		if Parts.NEEDS.has(String(rd.get("need", "goal"))):
-			rules["need"] = String(rd["need"])
-	for e in data.get("cells", []):
-		var d := {"p": String(e[3]), "r": int(e[4])}
+			rules["need"] = String(rd.get("need", "goal"))
+		if Parts.HEROES.has(String(rd.get("hero", ""))):
+			rules["hero"] = String(rd["hero"])
+		if ["bright", "dream", "robot", "off"].has(String(rd.get("music", ""))):
+			rules["music"] = String(rd["music"])
+	var per := [0, 0]
+	var cl = data.get("cells", [])
+	if typeof(cl) != TYPE_ARRAY:
+		cl = []
+	for e in cl:
+		if typeof(e) != TYPE_ARRAY or e.size() < 6:
+			continue
+		var c := Vector3i(int(e[0]), int(e[1]), int(e[2]))
+		var d := {"p": String(e[3]), "r": int(e[4]) & 3}
 		if String(e[5]) != "":
-			d["c"] = String(e[5])
-		if Parts.DEFS.has(d["p"]):
-			set_cell(Vector3i(int(e[0]), int(e[1]), int(e[2])), d)
+			d["c"] = String(e[5]).left(24)
+		if e.size() > 6 and int(e[6]) == 1:
+			d["w"] = true
+		if not Parts.DEFS.has(d["p"]) or not _in_any_world(c):
+			continue
+		var a := 1 if c.z >= UNDER_Z else 0
+		if per[a] >= Parts.LIMIT_TOTAL:
+			continue
+		per[a] += 1
+		set_cell(c, d)
 	flush()
+
+## A stage as a short text code that can be sent to a friend (no server needed).
+const CODE_HEAD := "TTS1."
+func to_code() -> String:
+	var raw := JSON.stringify(to_data()).to_utf8_buffer()
+	var z := raw.compress(FileAccess.COMPRESSION_DEFLATE)
+	return CODE_HEAD + Marshalls.raw_to_base64(z).replace("+", "-").replace("/", "_").replace("=", "")
+
+func from_code(code: String) -> bool:
+	code = code.strip_edges()
+	var at := code.find(CODE_HEAD)
+	if at < 0:
+		return false
+	var b := code.substr(at + CODE_HEAD.length())
+	var clean := ""
+	for ch in b:
+		if (ch >= "A" and ch <= "Z") or (ch >= "a" and ch <= "z") or (ch >= "0" and ch <= "9") or ch == "-" or ch == "_":
+			clean += ch
+		else:
+			break
+	if clean.length() < 8 or clean.length() > 400000:
+		return false
+	clean = clean.replace("-", "+").replace("_", "/")
+	while clean.length() % 4 != 0:
+		clean += "="
+	var z := Marshalls.base64_to_raw(clean)
+	if z.is_empty():
+		return false
+	var raw := z.decompress_dynamic(4000000, FileAccess.COMPRESSION_DEFLATE)
+	if raw.is_empty():
+		return false
+	var parsed = JSON.parse_string(raw.get_string_from_utf8())
+	if typeof(parsed) != TYPE_DICTIONARY or typeof(parsed.get("cells")) != TYPE_ARRAY:
+		return false
+	from_data(parsed)
+	return true
 
 func save_file(path: String) -> bool:
 	DirAccess.make_dir_recursive_absolute(path.get_base_dir())

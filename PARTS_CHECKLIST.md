@@ -8,6 +8,9 @@ What a full stage-maker toolbox needs, and where this game stands. Every part he
 - Hero moves: run, jump, twirl (safe on spikes), wall jump, ground pound, bouncing shot (tap), straight shot (hold, then let go), ladder climb, glide
 - Enemies: Grub, Bramble (spiked), Scrap bot (rebuilds), Iron cap (fireproof), Shellback (kick the shell), Flit (flyer), Shade (moves when your back is turned), Snapper (biting plant), Lobber (thrower). Walkers can be big, winged, or stacked on each other.
 - Bosses: five boss types on two rigged mech bodies: black-gold (Stalker, Gunner, Flyer) and blue-gold (Charger, Jumper), 3 stomps each
+- Share stage: the menu makes a link (or a code) that holds the whole stage; opening the link or using Enter code loads it. No server or account. Codes are checked on load: unknown parts and anything outside the two worlds are dropped
+- Saves and codes now keep water, hero, music and the Under world theme
+- Hero sounds: sword slash, blaster pellet, big charged blast, bomb (63 sounds)
 - Title screen: a playground you run around in, with MAKE, PLAY and AUTO; Home in the menu returns to it
 - Seven ready-made stages under PLAY (the hand-built Meadow Climb plus six auto builds picked and checked start-to-goal, each with its own hero, theme, music and an Under world bonus room)
 - Friendlier interface: cream rounded buttons on blue panels, a Menu for Home, Auto build, Stage rules, New, Save and Load

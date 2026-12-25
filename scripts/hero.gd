@@ -515,7 +515,7 @@ func _physics_process(dt: float) -> void:
 			fired.emit(muzzle, fwd3, "pellet", true)
 			fire_cd = 0.14
 			shoot_t = 0.35
-			sfx("shot")
+			sfx("pew")
 		if Ctl.held["fire"]:
 			var was2 := charge >= CHARGE_TIME
 			charge += dt
@@ -527,7 +527,7 @@ func _physics_process(dt: float) -> void:
 			if charge >= CHARGE_TIME:
 				fired.emit(muzzle, fwd3, "blast", true)
 				shoot_t = 0.4
-				sfx("ember_blast")
+				sfx("big_blast")
 			charge = 0.0
 			hud_changed.emit()
 	elif fk == "sword":
@@ -537,7 +537,7 @@ func _physics_process(dt: float) -> void:
 			slash_t = 0.0
 			_slash_hit = false
 			_combo_t = SLASH_LEN[slash_n] + 0.4
-			sfx("twirl")
+			sfx("slash")
 		if slash_t >= 0.0:
 			slash_t += dt
 			if not _slash_hit and slash_t >= SLASH_HIT[slash_n]:

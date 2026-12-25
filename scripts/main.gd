@@ -100,6 +100,9 @@ func _ready() -> void:
 	hint_layer.add_child(title_ui)
 	if not special:
 		show_title()
+		var code := link_code()
+		if code != "":
+			leave_title("code:" + code)
 	if args.has("--selftest"):
 		var t = load("res://tests/tests.gd").new()
 		add_child(t)
@@ -177,14 +180,48 @@ func leave_title(what: String) -> void:
 	stage.from_data(_title_keep)
 	if what.begins_with("stage:"):
 		Stages.build(what.substr(6), stage)
+	var code_ok: bool = what.begins_with("code:") and stage.from_code(what.substr(5))
 	editor.undo_stack.clear()
 	editor._update_count()
 	editor._rules_refresh()
 	apply_theme()
-	if what.begins_with("stage:"):
+	if what.begins_with("stage:") or code_ok:
 		start_play()
+	elif what.begins_with("code:"):
+		editor._say("That stage code did not work")
 	elif what == "auto":
 		editor._toggle_auto()
+
+## A stage code carried in the page link (…/#s=TTS1.xxxx), so a shared link opens straight into that stage.
+func link_code() -> String:
+	if not OS.has_feature("web"):
+		return ""
+	var h = JavaScriptBridge.eval("String(window.location.hash || '')", true)
+	var hs := String(h) if h != null else ""
+	var at := hs.find("s=TTS1.")
+	return hs.substr(at + 2) if at >= 0 else ""
+
+## Hand the stage to the player as a link (web) or a code (elsewhere). Returns what was shared.
+func share_stage() -> String:
+	var code: String = stage.to_code()
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("""(function(c){
+			var u = location.origin + location.pathname + '#s=' + c;
+			var done = function(){};
+			if (navigator.share) { navigator.share({title: 'Terraform Terrain Staging', text: 'Play my stage', url: u}).catch(function(){ window.prompt('Copy your stage link', u); }); }
+			else if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(u).catch(function(){ window.prompt('Copy your stage link', u); }); }
+			else { window.prompt('Copy your stage link', u); }
+		})('%s')""" % code, true)
+	else:
+		DisplayServer.clipboard_set(code)
+	return code
+
+## Ask for a stage code or link and return it ("" if none).
+func ask_code() -> String:
+	if OS.has_feature("web"):
+		var r = JavaScriptBridge.eval("window.prompt('Paste a stage link or code') || ''", true)
+		return String(r) if r != null else ""
+	return DisplayServer.clipboard_get()
 
 var world := 0             # which world the look is set for: 0 Main, 1 Under
 func apply_theme(area := 0) -> void:

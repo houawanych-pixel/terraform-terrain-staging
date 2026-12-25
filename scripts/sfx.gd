@@ -7,7 +7,7 @@ const NAMES := ["jump", "twirl", "land", "pound", "hurt", "fail", "clear",
 	"coin", "break", "bump", "switch", "powblock", "boing", "spring", "burner", "door", "rift", "checkpoint", "cannon", "falling", "tick",
 	"stomp", "kick", "clatter", "rebuild", "bite", "ghost",
 	"bosshit", "bossdown", "quake", "dash", "stun",
-	"ui_tap", "ui_place", "ui_erase", "ui_open", "ui_error", "ui_play", "ui_save", "ui_turn", "splash", "swim", "flap", "inhale"]
+	"ui_tap", "ui_place", "ui_erase", "ui_open", "ui_error", "ui_play", "ui_save", "ui_turn", "splash", "swim", "flap", "inhale", "slash", "pew", "big_blast", "bomb"]
 var on := true
 var counts := {}          # how many times each sound was asked for (used by the tests)
 var _streams := {}

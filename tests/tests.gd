@@ -149,6 +149,8 @@ func run(m: Node3D) -> void:
 	await t_v14()
 	print("== Title and ready-made stages ==")
 	await t_title()
+	print("== Share codes and hero sounds ==")
+	await t_share()
 	print("== Under world ==")
 	await t_under()
 	print("== Noct, Veil and Nova ==")
@@ -1403,6 +1405,102 @@ func t_v14() -> void:
 	await frames(3)
 	ok(rode and h.holder == null and h.global_position.x > 12.8, "walking into a glass tube carries the hero through and shoots him out the far end (x %.1f)" % h.global_position.x)
 	main.stop_play()
+
+func _snap_cells() -> Dictionary:
+	var out := {}
+	for c in stage.cells:
+		var d: Dictionary = stage.cells[c]
+		out[c] = [d["p"], d.get("r", 0), d.get("c", ""), d.get("w", false)]
+	return out
+
+func _same_rules(a: Dictionary, b: Dictionary) -> bool:
+	if a.size() != b.size():
+		return false
+	for k in a:
+		if not b.has(k) or str(b[k]) != str(a[k]):
+			return false
+	return true
+
+func t_share() -> void:
+	main.cam_chase = false
+	var Stages = load("res://scripts/stages.gd")
+	var all_ok := true
+	var longest := 0
+	for e in Stages.LIST:
+		stage.clear_all()
+		stage.rules = {"time": 0, "need": "goal", "theme": "meadow"}
+		Stages.build(e["id"], stage)
+		var before := _snap_cells()
+		var rules0: Dictionary = stage.rules.duplicate()
+		var code: String = stage.to_code()
+		longest = maxi(longest, code.length())
+		stage.clear_all()
+		stage.rules = {"time": 0, "need": "goal", "theme": "meadow"}
+		var good: bool = stage.from_code("look at this " + code + " ok")
+		var after := _snap_cells()
+		if not good or after != before or not _same_rules(stage.rules, rules0) or stage.count_parts(1) < 1:
+			all_ok = false
+			var shown := 0
+			for c in before:
+				if after.get(c) != before[c] and shown < 4:
+					shown += 1
+					print("   differs ", c, " ", before[c], " -> ", after.get(c))
+			print("   share mismatch on ", e["id"], " ", good, " ", before.size(), " ", after.size(), " ", rules0, " ", stage.rules)
+	ok(all_ok, "every ready-made stage survives a trip through a share code: parts, colours, both worlds, hero, music, themes")
+	print("   longest share code: ", longest, " letters")
+	ok(longest < 12000, "a full stage code stays short enough to send as a link")
+	# water marks and bad codes
+	arena()
+	put(Vector3i(8, 1, 7), "water")
+	put(Vector3i(8, 1, 7), "coin")
+	put(Vector3i(9, 1, 7), "water")
+	var c2: String = stage.to_code()
+	arena()
+	ok(stage.from_code(c2) and stage.part_at(Vector3i(8, 1, 7)) == "coin" and stage.wet(Vector3i(8, 1, 7)) and stage.part_at(Vector3i(9, 1, 7)) == "water", "a coin sitting in water comes back as a coin in water")
+	stage.clear_all()
+	ok(stage.cells.is_empty(), "clearing a stage also clears the water under a coin")
+	stage.from_code(c2)
+	var n0: int = stage.count_parts()
+	ok(not main.editor._enter_code("TTS1.notarealcode!!") and not main.editor._enter_code("hello") and not main.editor._enter_code(c2.left(c2.length() / 2)) and stage.count_parts() == n0, "a broken or cut-off code is refused and your stage is left alone")
+	var evil := {"v": 2, "cells": [[999, 1, 7, "stone", 0, ""], [5, 99, 7, "stone", 0, ""], [5, 1, 200, "stone", 0, ""], [5, 1, 7, "nosuchpart", 0, ""], [6, 1, 7, "stone", 0, ""], "junk", [1, 2]], "rules": {"theme": "nowhere", "hero": "nobody", "time": -5}}
+	stage.from_data(evil)
+	ok(stage.count_parts() == 1 and stage.part_at(Vector3i(6, 1, 7)) == "stone" and stage.rules["theme"] == "meadow" and not stage.rules.has("hero") and stage.rules["time"] == 0, "a code with out-of-bounds or unknown parts loads only what is valid")
+	# the editor entry: a code loads and can be played
+	arena()
+	stage.rules["hero"] = "blade"
+	var c3: String = stage.to_code()
+	stage.rules.erase("hero")
+	ok(main.editor._enter_code(c3) and stage.rules.get("hero", "") == "blade", "Enter code loads the stage and its hero")
+	# hero sounds
+	var h := await play()
+	drop_at(h, Vector3(6.5, 1.0, 7.5))
+	await frames(5)
+	var s0 := int(Sfx.counts.get("slash", 0))
+	await tap("fire", 2)
+	await frames(4)
+	ok(int(Sfx.counts.get("slash", 0)) == s0 + 1, "a sword stroke plays the slash sound")
+	main.stop_play()
+	arena()
+	stage.rules["hero"] = "bolt"
+	h = await play()
+	drop_at(h, Vector3(6.5, 1.0, 7.5))
+	await frames(5)
+	var p0 := int(Sfx.counts.get("pew", 0))
+	await tap("fire", 2)
+	await frames(4)
+	ok(int(Sfx.counts.get("pew", 0)) == p0 + 1, "a pellet plays the blaster sound")
+	var b0 := int(Sfx.counts.get("big_blast", 0))
+	Ctl.press("fire")
+	await frames(80)
+	Ctl.release("fire")
+	await frames(6)
+	ok(int(Sfx.counts.get("big_blast", 0)) == b0 + 1, "a charged shot plays the big blast sound")
+	main.stop_play()
+	stage.rules.erase("hero")
+	for n in ["slash", "pew", "big_blast", "bomb"]:
+		if not Sfx._streams.has(n):
+			ok(false, "sound file loaded: " + n)
+	ok(Sfx.NAMES.size() == 63, "63 sounds are in the game")
 
 func t_title() -> void:
 	arena()

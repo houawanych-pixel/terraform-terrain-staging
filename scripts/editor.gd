@@ -308,6 +308,12 @@ func _build_ui() -> void:
 	_pill("Load", Color(0.2, 0.62, 0.7), func():
 		_menu_panel.visible = false
 		_load(), mg, Vector2(250, 62))
+	_pill("Share stage", Color(0.9, 0.35, 0.55), func():
+		_menu_panel.visible = false
+		_share(), mg, Vector2(250, 62))
+	_pill("Enter code", Color(0.9, 0.35, 0.55), func():
+		_menu_panel.visible = false
+		_enter_code(main.ask_code()), mg, Vector2(250, 62))
 	_btn("Close", _toggle_menu, mvb, Vector2(200, 50))
 	_menu_panel.visible = false
 
@@ -1088,6 +1094,34 @@ func _save() -> void:
 	var ok: bool = stage.save_file(SAVE_PATH)
 	Sfx.play("ui_save" if ok else "ui_error")
 	_say("Saved" if ok else "Could not save")
+
+func _share() -> void:
+	if stage.find_part("start").is_empty() or stage.find_part("goal").is_empty():
+		Sfx.play("ui_error")
+		_say("Add a Start and a Goal before sharing")
+		return
+	var code: String = main.share_stage()
+	Sfx.play("ui_save")
+	_say("Stage link ready to send" if OS.has_feature("web") else "Stage code copied (%d letters)" % code.length())
+
+func _enter_code(code: String) -> bool:
+	if code.strip_edges() == "":
+		return false
+	var keep: Dictionary = stage.to_data()
+	set_area(0)
+	if not stage.from_code(code):
+		stage.from_data(keep)
+		Sfx.play("ui_error")
+		_say("That stage code did not work")
+		return false
+	main.apply_theme()
+	undo_stack.clear()
+	sel = null
+	_update_count()
+	_rules_refresh()
+	Sfx.play("ui_open")
+	_say("Stage loaded from code")
+	return true
 
 func _load() -> void:
 	set_area(0)

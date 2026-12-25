@@ -18,7 +18,7 @@ func _physics_process(dt: float) -> void:
 	if fuse > 0.0:
 		return
 	var p := global_position
-	Sfx.play("ember_blast", -6.0)
+	Sfx.play("bomb", -3.0)
 	stage.fx.emit("pound", p)
 	stage.fx.emit("spark", p + Vector3(0, 0.3, 0))
 	if enemies != null:
