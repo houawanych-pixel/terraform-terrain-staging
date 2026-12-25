@@ -2,7 +2,7 @@ extends Node
 ## Every part you can place in a stage. One place to add new ones.
 
 const ORDER := ["ground", "slope", "gslope", "stone", "brick", "box", "ice", "powblock",
-	"toggle", "tblock", "blink", "hidden", "cloud", "falling", "spikes", "bouncer", "conveyor", "burner", "water",
+	"toggle", "tblock", "blink", "hidden", "cloud", "falling", "spikes", "bouncer", "conveyor", "burner", "water", "wall",
 	"coin", "fcoin", "grow", "ember", "frost", "glide", "shield", "key",
 	"grub", "bramble", "scrapbot", "ironcap", "shellback", "flit", "shade", "snapper", "lobber", "boss",
 	"start", "goal", "checkpoint", "rift", "door", "pswitch", "cannon",
@@ -18,11 +18,14 @@ const RIFT_COL := {"A": Color(0.2, 0.9, 1.0), "B": Color(1.0, 0.3, 0.85), "C": C
 ## Parts that come in kinds; the Turn button steps through them.
 const BOSS_TYPES := ["stalker", "charger", "jumper", "gunner", "flyer"]
 const THEME_LIST := ["meadow", "desert", "snow", "night", "lava"]
+## Wall panel colours: flat and solid, no pictures.
+const WALLS := ["grey", "white", "navy", "teal", "green", "sand", "brick", "charcoal"]
+const WALL_COL := {"grey": Color(0.62, 0.66, 0.7), "white": Color(0.92, 0.92, 0.88), "navy": Color(0.2, 0.3, 0.5), "teal": Color(0.2, 0.55, 0.58), "green": Color(0.35, 0.55, 0.32), "sand": Color(0.8, 0.7, 0.5), "brick": Color(0.66, 0.3, 0.24), "charcoal": Color(0.2, 0.21, 0.24)}
 const LIFT_DIRS := ["east", "south", "west", "north", "up"]
 const TOGGLE_COL := {"red": Color(0.86, 0.2, 0.22), "blue": Color(0.2, 0.42, 0.9), "first": Color(0.95, 0.75, 0.15), "second": Color(0.55, 0.3, 0.8)}
 const FORMS := ["normal", "big", "winged", "bigwinged"]
 const VARIANTS := {"grub": FORMS, "bramble": FORMS, "scrapbot": FORMS, "ironcap": FORMS, "shellback": FORMS, "lobber": ["normal", "big"],
-	"flit": ["normal", "big"], "shade": ["normal", "big"], "snapper": ["normal", "big"], "lift": LIFT_DIRS, "tblock": ["red", "blue"], "box": ["coin", "grow", "ember", "frost", "glide", "shield"], "blink": ["first", "second"], "boss": BOSS_TYPES, "door": SUITS, "key": SUITS, "rift": RIFTS}
+	"flit": ["normal", "big"], "shade": ["normal", "big"], "snapper": ["normal", "big"], "lift": LIFT_DIRS, "tblock": ["red", "blue"], "box": ["coin", "grow", "ember", "frost", "glide", "shield"], "blink": ["first", "second"], "boss": BOSS_TYPES, "door": SUITS, "key": SUITS, "rift": RIFTS, "wall": WALLS}
 ## Stage rules the builder can set.
 const TIMES := [0, 60, 120, 200, 300]
 const NEEDS := ["goal", "coins", "enemies"]
@@ -75,6 +78,7 @@ const DEFS := {
 	"spikes": {"name": "Spike block", "cat": "Terrain", "solid": true, "col": Color(0.42, 0.44, 0.5), "hurts": true},
 	"bouncer": {"name": "Bounce block", "cat": "Terrain", "solid": true, "col": Color(0.93, 0.4, 0.66), "note": "hold Jump to bounce higher"},
 	"conveyor": {"name": "Conveyor", "cat": "Terrain", "solid": true, "col": Color(0.2, 0.21, 0.26), "note": "Turn sets which way it runs"},
+	"wall": {"name": "Wall panel", "cat": "Terrain", "solid": true, "clear": true, "pane": true, "col": Color(0.62, 0.66, 0.7), "note": "a thin flat wall for rooms and hallways; panels next to each other join up and close the corners. Type changes the colour"},
 	"water": {"name": "Water", "cat": "Terrain", "col": Color(0.15, 0.5, 0.95), "note": "swim in it: tap Jump to stroke up; frost shots freeze it"},
 	"burner": {"name": "Burner", "cat": "Terrain", "solid": true, "col": Color(0.36, 0.2, 0.2), "note": "flame comes and goes"},
 	"coin": {"name": "Coin", "cat": "Items"},
@@ -121,6 +125,9 @@ func solid(p: String) -> bool:
 func opaque_cube(p: String) -> bool:
 	return p != "" and DEFS[p].get("solid", false) and not DEFS[p].get("clear", false) and not DEFS[p].get("wedge", false)
 
+func pane(p: String) -> bool:
+	return p != "" and DEFS[p].get("pane", false)
+
 func wedge(p: String) -> bool:
 	return p != "" and DEFS[p].get("wedge", false)
 
@@ -134,7 +141,7 @@ func label(p: String) -> String:
 	return DEFS[p]["name"]
 
 func variant_label(v: String) -> String:
-	if v == "red" or v == "blue":
+	if v == "red" or v == "blue" or WALLS.has(v):
 		return v
 	if BOSS_TYPES.has(v):
 		return v + " mech"

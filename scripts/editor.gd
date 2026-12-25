@@ -16,7 +16,7 @@ var active := true
 var tool := "build"
 var part := "ground"
 var turn := 0
-var variant := {"boss": "stalker", "blink": "first", "grub": "normal", "bramble": "normal", "scrapbot": "normal", "ironcap": "normal", "shellback": "normal", "lobber": "normal", "flit": "normal", "shade": "normal", "snapper": "normal", "lift": "east", "tblock": "red", "box": "coin", "door": "heart", "key": "heart", "rift": "A"}
+var variant := {"boss": "stalker", "blink": "first", "grub": "normal", "bramble": "normal", "scrapbot": "normal", "ironcap": "normal", "shellback": "normal", "lobber": "normal", "flit": "normal", "shade": "normal", "snapper": "normal", "lift": "east", "tblock": "red", "box": "coin", "door": "heart", "key": "heart", "rift": "A", "wall": "grey"}
 var layer := 1
 var depth := 13
 var view := 0
@@ -287,8 +287,8 @@ func _build_ui() -> void:
 	th.add_child(sp)
 	_count_lbl = Label.new()
 	_count_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_count_lbl.custom_minimum_size = Vector2(104, 0)
-	_count_lbl.add_theme_font_size_override("font_size", 15)
+	_count_lbl.custom_minimum_size = Vector2(150, 0)
+	_count_lbl.add_theme_font_size_override("font_size", 13)
 	th.add_child(_count_lbl)
 	# the menu: everything that is not building
 	_menu_panel = PanelContainer.new()
@@ -465,6 +465,11 @@ func _build_ui() -> void:
 	rl.text = "Stage rules"
 	rl.add_theme_color_override("font_color", Color(0.4, 1.0, 1.0))
 	rvb.add_child(rl)
+	var lim := Label.new()
+	lim.text = "Stage limits: %d x %d x %d blocks per world (wide, tall, deep), two worlds,\n%d parts per world, %d enemies. Beat your stage to share it." % [stage.SIZE.x, stage.SIZE.y, stage.SIZE.z, Parts.LIMIT_TOTAL, Parts.LIMIT_ENEMIES]
+	lim.add_theme_font_size_override("font_size", 14)
+	lim.add_theme_color_override("font_color", Color(0.92, 0.96, 1.0))
+	rvb.add_child(lim)
 	_time_btn = _btn("", cycle_time, rvb, Vector2(460, 56))
 	_need_btn = _btn("", cycle_need, rvb, Vector2(460, 56))
 	_theme_btn = _btn("", cycle_theme, rvb, Vector2(460, 56))
@@ -726,7 +731,7 @@ func _update_count() -> void:
 	if _count_lbl == null:
 		return
 	var n: int = stage.count_parts(area)
-	_count_lbl.text = "Parts\n%d / %d" % [n, Parts.LIMIT_TOTAL]
+	_count_lbl.text = "Parts %d / %d\nEnemies %d / %d\nBoard %d x %d, %d high" % [n, Parts.LIMIT_TOTAL, stage.count_enemies(), Parts.LIMIT_ENEMIES, stage.SIZE.x, stage.SIZE.z, stage.SIZE.y]
 	var full := n >= Parts.LIMIT_TOTAL
 	_count_lbl.add_theme_color_override("font_color", Color(1.0, 0.45, 0.4) if full else (Color(1.0, 0.85, 0.4) if n > Parts.LIMIT_TOTAL * 0.9 else Color(0.92, 0.96, 1.0)))
 
@@ -1201,6 +1206,10 @@ func _share() -> void:
 	if stage.find_part("start").is_empty() or stage.find_part("goal").is_empty():
 		Sfx.play("ui_error")
 		_say("Add a Start and a Goal before sharing")
+		return
+	if not main.is_cleared():
+		_say("Beat your stage first, then it can be shared")
+		main.begin_clear_check()
 		return
 	var code: String = main.share_stage()
 	Sfx.play("ui_save")

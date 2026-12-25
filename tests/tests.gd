@@ -151,6 +151,10 @@ func run(m: Node3D) -> void:
 	await t_title()
 	print("== Share codes and hero sounds ==")
 	await t_share()
+	print("== Beat it before you share it ==")
+	await t_clear()
+	print("== Wall panels ==")
+	await t_walls()
 	print("== Under world ==")
 	await t_under()
 	print("== Noct, Veil and Nova ==")
@@ -1422,6 +1426,101 @@ func _same_rules(a: Dictionary, b: Dictionary) -> bool:
 		if not b.has(k) or str(b[k]) != str(a[k]):
 			return false
 	return true
+
+func _win_now() -> void:
+	drop_at(main.hero, Vector3(15.5, 1.2, 7.5))
+	await frames(20)
+	for i in 400:
+		if main._win_t <= 0.0:
+			break
+		await frames(1)
+	await frames(3)
+
+func t_clear() -> void:
+	main.cam_chase = false
+	arena()
+	put(Vector3i(15, 1, 7), "goal")
+	put(Vector3i(9, 1, 7), "checkpoint")
+	stage.flush()
+	main.cleared_sig = 0
+	ok(not main.is_cleared(), "a new stage has not been beaten yet")
+	main.editor._share()
+	await frames(5)
+	ok(main.mode == "play" and main.clear_i == 0 and main.clear_runs.size() == 2 and main.play_ui.banner.begins_with("Clear check"), "Share on an unbeaten stage starts the clear check from the Start")
+	ok(main.hero.global_position.distance_to(Vector3(3.5, 1.0, 7.5)) < 1.0, "the first run begins on the Start pad")
+	# losing a life starts the same run again
+	main.hero.died.emit()
+	for i in 90:
+		await frames(1)
+	ok(main.mode == "play" and main.clear_i == 0 and main.hero.global_position.distance_to(Vector3(3.5, 1.0, 7.5)) < 1.0, "losing a life starts that run over")
+	await _win_now()
+	ok(main.mode == "play" and main.clear_i == 1 and main.hero.global_position.distance_to(Vector3(9.5, 1.0, 7.5)) < 1.2, "after the Start run comes a run from the checkpoint flag")
+	ok(not main.is_cleared(), "it is not cleared until every run is beaten")
+	await _win_now()
+	ok(main.mode == "edit" and main.clear_i == -1 and main.is_cleared(), "beating every run clears the stage and shares it")
+	put(Vector3i(12, 1, 7), "stone")
+	stage.flush()
+	ok(not main.is_cleared(), "changing the stage means it must be beaten again")
+	stage.set_cell(Vector3i(12, 1, 7), null)
+	stage.flush()
+	ok(main.is_cleared(), "putting it back as it was keeps the clear")
+	# leaving half way calls it off
+	main.cleared_sig = 0
+	main.editor._share()
+	await frames(5)
+	main.stop_play()
+	ok(main.clear_i == -1 and not main.is_cleared() and main.mode == "edit", "leaving in the middle calls the check off")
+	main.editor._update_count()
+	ok(main.editor._count_lbl.text.contains("Enemies 0 / 60") and main.editor._count_lbl.text.contains("Board 48 x 32, 16 high"), "the editor shows parts, enemies and board size limits")
+
+func t_walls() -> void:
+	main.cam_chase = false
+	arena()
+	# an L-shaped wall: along x at z=5, then down z at x=12
+	for x in range(8, 13):
+		stage.set_cell(Vector3i(x, 1, 5), {"p": "wall", "r": 0, "c": "navy"})
+	for z in range(6, 10):
+		stage.set_cell(Vector3i(12, 1, z), {"p": "wall", "r": 0, "c": "navy"})
+	stage.flush()
+	var corner: Array = stage.wall_boxes(Vector3i(12, 1, 5))
+	var reach_x := false
+	var reach_z := false
+	for bx in corner:
+		if bx[0].x < -0.1:
+			reach_x = true
+		if bx[0].z > 0.1:
+			reach_z = true
+	ok(corner.size() == 2 and reach_x and reach_z, "wall panels meet and close at a corner")
+	var mid: Array = stage.wall_boxes(Vector3i(10, 1, 5))
+	var thin := true
+	for bx in mid:
+		if bx[1].z > 0.2:
+			thin = false
+	ok(thin and stage._wall_mi.mesh != null, "a wall is a thin flat sheet, drawn as one mesh with the others")
+	ok(stage.solid_at(Vector3i(10, 1, 5)), "a wall cell counts as solid for shots and enemies")
+	var h := await play()
+	# walking into the sheet from the south stops at the sheet, not at the cell edge
+	drop_at(h, Vector3(10.5, 1.0, 7.5))
+	await frames(5)
+	go(Vector3.FORWARD)
+	await frames(90)
+	go(Vector3.ZERO)
+	ok(h.global_position.z > 5.5 and h.global_position.z < 6.05, "the hero is stopped by the sheet itself and can stand close against it (z %.2f)" % h.global_position.z)
+	# and cannot slip through the corner
+	drop_at(h, Vector3(11.3, 1.0, 6.6))
+	await frames(5)
+	go(Vector3(1, 0, -1).normalized())
+	await frames(90)
+	go(Vector3.ZERO)
+	ok(h.global_position.x < 12.5 and h.global_position.z > 5.5, "the corner has no gap to slip through")
+	main.stop_play()
+	var code: String = stage.to_code()
+	stage.clear_all()
+	ok(stage.from_code(code) and stage.part_at(Vector3i(12, 1, 7)) == "wall" and stage.cells[Vector3i(12, 1, 7)].get("c") == "navy", "walls and their colour travel in a share code")
+	stage.clear_all()
+	stage.flush()
+	ok(stage._wall_mi.mesh == null, "clearing the stage clears the walls")
+	ok(Parts.WALLS.size() == 8 and Parts.VARIANTS["wall"] == Parts.WALLS, "eight flat wall colours, changed with Type")
 
 func t_share() -> void:
 	main.cam_chase = false

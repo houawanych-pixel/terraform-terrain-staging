@@ -223,6 +223,59 @@ func ask_code() -> String:
 		return String(r) if r != null else ""
 	return DisplayServer.clipboard_get()
 
+# ---------- clear check: a stage can only be shared once its maker has beaten it,
+# from the Start and again from every checkpoint flag, each in one life ----------
+var clear_runs := []        # start points still to beat: null = the Start pad, else a checkpoint cell
+var clear_i := -1           # which run is being played (-1 = not checking)
+var cleared_sig := 0        # the stage as it was when it was last beaten
+var _clear_keep := false
+
+func stage_sig() -> int:
+	return stage.to_code().hash()
+
+func is_cleared() -> bool:
+	return cleared_sig != 0 and cleared_sig == stage_sig()
+
+func begin_clear_check() -> void:
+	clear_runs = [null]
+	var cps: Array = stage.find_part("checkpoint")
+	cps.sort()
+	clear_runs.append_array(cps)
+	clear_i = 0
+	_clear_run()
+
+func _clear_run() -> void:
+	_clear_keep = true
+	stop_play()
+	start_play()
+	_clear_keep = false
+	var c = clear_runs[clear_i]
+	if c != null:
+		var at := Vector3(c.x + 0.5, c.y + 0.5, c.z + 0.5)
+		for a in actors.get_children():
+			if a.get("kind") == "checkpoint" and a.global_position.distance_to(at) < 1.2:
+				set_checkpoint(a)
+				hero.global_position = checkpoint
+				if stage.area_at(checkpoint) != world:
+					apply_theme(stage.area_at(checkpoint))
+				_update_play_cam(1.0)
+	var n := clear_runs.size()
+	play_ui.banner = "Clear check: beat it from the Start" if c == null else "Clear check %d of %d: beat it from this flag" % [clear_i + 1, n]
+	_clear_banner_t = 3.0
+	play_ui.queue_redraw()
+
+var _clear_banner_t := 0.0
+func _clear_won() -> void:
+	clear_i += 1
+	if clear_i < clear_runs.size():
+		_clear_run()
+		return
+	clear_i = -1
+	stop_play()
+	cleared_sig = stage_sig()
+	Sfx.play("clear")
+	editor._share()
+
 var world := 0             # which world the look is set for: 0 Main, 1 Under
 func apply_theme(area := 0) -> void:
 	world = area
@@ -236,6 +289,13 @@ func apply_theme(area := 0) -> void:
 	_sky_mat.ground_horizon_color = d["hor"]
 	_sky_mat.ground_bottom_color = d["sea"].darkened(0.4)
 	_sea_mat.albedo_color = d["sea"]
+	if mode != "play":
+		# while building, the backdrop is always a calm blue, whatever the theme; the theme shows on the blocks and when you play
+		_sky_mat.sky_top_color = Color(0.2, 0.38, 0.62)
+		_sky_mat.sky_horizon_color = Color(0.62, 0.74, 0.86)
+		_sky_mat.ground_horizon_color = Color(0.62, 0.74, 0.86)
+		_sky_mat.ground_bottom_color = Color(0.12, 0.24, 0.4)
+		_sea_mat.albedo_color = Color(0.2, 0.4, 0.6)
 	_sun.light_energy = d["sun"]
 	Sfx.ambience(t)
 	_env.ambient_light_energy = d["amb"]
@@ -297,6 +357,7 @@ func start_play() -> void:
 	if not title_on:
 		stage.save_file(editor.SAVE_PATH.replace("stage1", "autosave"))
 	editor.set_active(false)
+	apply_theme(0)
 	Ctl.clear()
 	stage.begin_play()
 	_cannons.clear()
@@ -649,6 +710,8 @@ func boss_near() -> Node3D:
 func stop_play() -> void:
 	if mode != "play":
 		return
+	if not _clear_keep:
+		clear_i = -1        # leaving in the middle of a clear check calls it off
 	mode = "edit"
 	Sfx.music("")
 	apply_theme(editor.area if editor != null else 0)
@@ -849,9 +912,16 @@ func _process(dt: float) -> void:
 			_end_switch()
 		elif ceili(switch_t) != before:
 			play_ui.queue_redraw()
+	if _clear_banner_t > 0.0:
+		_clear_banner_t -= dt
+		if _clear_banner_t <= 0.0 and play_ui.banner.begins_with("Clear check"):
+			play_ui.banner = ""
+			play_ui.queue_redraw()
 	if _restart_t > 0.0:
 		_restart_t -= dt
-		if _restart_t <= 0.0:
+		if _restart_t <= 0.0 and clear_i >= 0:
+			_clear_run()       # a clear check run is one life from its own start point
+		elif _restart_t <= 0.0:
 			var cp = checkpoint
 			stop_play()
 			start_play()
@@ -865,7 +935,10 @@ func _process(dt: float) -> void:
 	elif _win_t > 0.0:
 		_win_t -= dt
 		if _win_t <= 0.0:
-			stop_play()
+			if clear_i >= 0:
+				_clear_won()
+			else:
+				stop_play()
 
 ## Pinch or mouse wheel in play: closer or farther from the hero.
 func zoom_play(factor: float) -> void:

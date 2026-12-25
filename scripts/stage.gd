@@ -124,6 +124,9 @@ func set_cell(c: Vector3i, data) -> void:
 		grid[c] = data
 	_dirty_vis = true
 	_dirty_rows[Vector2i(c.y, c.z)] = true
+	if (old != null and Parts.pane(old["p"])) or (data != null and Parts.pane(data["p"])) or Parts.pane(part_at(c + Vector3i(0, 0, 1))) or Parts.pane(part_at(c + Vector3i(0, 0, -1))):
+		_dirty_rows[Vector2i(c.y, c.z + 1)] = true      # wall panels reach toward their neighbours
+		_dirty_rows[Vector2i(c.y, c.z - 1)] = true
 	_update_prop(c)
 	_refresh_line_props(c)
 
@@ -214,7 +217,7 @@ func _rebuild_visuals() -> void:
 	for c in grid:
 		var d: Dictionary = grid[c]
 		var p: String = d["p"]
-		if not Parts.solid(p):
+		if not Parts.solid(p) or Parts.pane(p):
 			continue
 		var buried := true
 		for nb: Vector3i in _NEIGH:
@@ -229,6 +232,7 @@ func _rebuild_visuals() -> void:
 		var v: String = MeshLib.ramp_kind(p, d) if Parts.wedge(p) else MeshLib.vis_kind(p, d, solid_at(c + Vector3i.UP))
 		lists[v].append(c)
 	_rebuild_water()
+	_rebuild_walls()
 	drawn_blocks = 0
 	for v in VIS:
 		var list: Array = lists[v]
@@ -276,6 +280,66 @@ func _rebuild_water() -> void:
 	else:
 		_water_mi.mesh = null
 
+# ---------- wall panels: thin flat walls that join up with the panels and blocks beside them ----------
+const WALL_T := 0.16
+## The boxes [centre offset, size] that make up the panel in a cell: a post plus an arm toward each neighbour.
+func wall_boxes(c: Vector3i) -> Array:
+	var arms := []
+	for nb in [Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 0, 1), Vector3i(0, 0, -1)]:
+		if Parts.solid(part_at(c + nb)):
+			arms.append(nb)
+	var out := []
+	if arms.is_empty():
+		# standing alone: a full-width sheet, turned by its rotation
+		var along_z: bool = int(grid[c].get("r", 0)) % 2 == 1
+		out.append([Vector3.ZERO, Vector3(WALL_T, 1, 1) if along_z else Vector3(1, 1, WALL_T)])
+		return out
+	if arms.size() == 1:
+		arms.append(-arms[0])          # the end of a wall still fills its cell
+	for nb: Vector3i in arms:
+		var d := Vector3(nb)
+		var len := 0.5 + WALL_T * 0.5
+		out.append([d * (0.5 - len * 0.5), Vector3(len if nb.x != 0 else WALL_T, 1, len if nb.z != 0 else WALL_T)])
+	return out
+
+var _wall_mi: MeshInstance3D
+func _rebuild_walls() -> void:
+	if _wall_mi == null:
+		_wall_mi = MeshInstance3D.new()
+		add_child(_wall_mi)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var any := false
+	for c in grid:
+		if not Parts.pane(grid[c]["p"]):
+			continue
+		any = true
+		var col: Color = Parts.WALL_COL.get(String(grid[c].get("c", "grey")), Parts.WALL_COL["grey"])
+		var o := center(c)
+		var up_wall: bool = Parts.solid(part_at(c + Vector3i.UP))
+		var dn_wall: bool = Parts.solid(part_at(c + Vector3i.DOWN))
+		for bx in wall_boxes(c):
+			var bc: Vector3 = o + bx[0]
+			var h: Vector3 = bx[1] * 0.5
+			for n: Vector3 in [Vector3.RIGHT, Vector3.LEFT, Vector3.UP, Vector3.DOWN, Vector3.BACK, Vector3.FORWARD]:
+				if (n == Vector3.UP and up_wall) or (n == Vector3.DOWN and dn_wall):
+					continue
+				var u := Vector3(n.y, n.z, n.x)
+				var v := n.cross(u)
+				var quad := []
+				for k in [[-1, -1], [1, -1], [1, 1], [-1, 1]]:
+					quad.append(bc + n * absf(n.dot(h)) + u * absf(u.dot(h)) * k[0] + v * absf(v.dot(h)) * k[1])
+				st.set_color(col * (0.82 if n.y == 0.0 and n.x != 0.0 else 1.0))
+				for tri in [[0, 1, 2], [0, 2, 3]]:
+					for i in tri:
+						st.set_normal(n)
+						st.add_vertex(quad[i])
+	if any:
+		st.set_material(MeshLib.wall_mat())
+		_wall_mi.mesh = st.commit()
+	else:
+		_wall_mi.mesh = null
+
 func _rebuild_row(k: Vector2i) -> void:
 	if _rows.has(k):
 		_rows[k].free()
@@ -287,6 +351,17 @@ func _rebuild_row(k: Vector2i) -> void:
 		var c := Vector3i(x, k.x, k.y)
 		var p := part_at(c)
 		if not Parts.solid(p):
+			x += 1
+			continue
+		if Parts.pane(p):
+			for bx in wall_boxes(c):
+				var wcs := CollisionShape3D.new()
+				var wsh := BoxShape3D.new()
+				wsh.size = bx[1]
+				wcs.shape = wsh
+				wcs.position = center(c) + bx[0]
+				body.add_child(wcs)
+				count += 1
 			x += 1
 			continue
 		if Parts.wedge(p):
@@ -301,7 +376,7 @@ func _rebuild_row(k: Vector2i) -> void:
 			x += 1
 			continue
 		var x0 := x
-		while x < SIZE.x and Parts.solid(part_at(Vector3i(x, k.x, k.y))) and not Parts.wedge(part_at(Vector3i(x, k.x, k.y))):
+		while x < SIZE.x and Parts.solid(part_at(Vector3i(x, k.x, k.y))) and not Parts.wedge(part_at(Vector3i(x, k.x, k.y))) and not Parts.pane(part_at(Vector3i(x, k.x, k.y))):
 			x += 1
 		var n := x - x0
 		if not _box_shape.has(n):

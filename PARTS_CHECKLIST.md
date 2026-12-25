@@ -8,6 +8,10 @@ What a full stage-maker toolbox needs, and where this game stands. Every part he
 - Hero moves: run, jump, twirl (safe on spikes), wall jump, ground pound, bouncing shot (tap), straight shot (hold, then let go), ladder climb, glide
 - Enemies: Grub, Bramble (spiked), Scrap bot (rebuilds), Iron cap (fireproof), Shellback (kick the shell), Flit (flyer), Shade (moves when your back is turned), Snapper (biting plant), Lobber (thrower). Walkers can be big, winged, or stacked on each other.
 - Bosses: five boss types on two rigged mech bodies: black-gold (Stalker, Gunner, Flyer) and blue-gold (Charger, Jumper), 3 stomps each
+- Wall panel: a thin flat solid-colour wall (eight colours, Type changes it) for rooms and hallways; panels join up and close their corners
+- Beat it before you share it: Share runs a clear check, from the Start and from every checkpoint flag, one life each; any change to the stage means beating it again
+- Limits on screen: parts, enemies and board size in the top bar, and the full limits in Stage rules
+- The building backdrop is a calm blue for every theme (the theme shows on the blocks and in play)
 - Share stage: the menu makes a link (or a code) that holds the whole stage; opening the link or using Enter code loads it. No server or account. Codes are checked on load: unknown parts and anything outside the two worlds are dropped
 - Saves and codes now keep water, hero, music and the Under world theme
 - Hero sounds: sword slash, blaster pellet, big charged blast, bomb (63 sounds)

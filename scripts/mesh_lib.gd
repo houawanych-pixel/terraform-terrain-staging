@@ -549,6 +549,11 @@ static func prop(part: String, variant := "") -> Node3D:
 				var arm := _mi(_ball(1.0), skin, Vector3(0.08, 0.46, 0.47 * side[1]), Vector3.ZERO, Vector3(0.13, 0.11, 0.11))
 				arm.name = "Arm" + side[0]
 				body.add_child(arm)
+		"wall":
+			var wc: Color = Parts.WALL_COL.get(variant, Parts.WALL_COL["grey"])
+			var wb := BoxMesh.new()
+			wb.size = Vector3(1.0, 1.0, 0.16)
+			n.add_child(_mi(wb, _mat(wc, 0.85)))
 		"water":
 			var wm := _mat(Color(0.15, 0.5, 0.95, 0.55), 0.1, 0.1)
 			n.add_child(_mi(plate([PackedVector2Array([Vector2(-0.5, -0.5), Vector2(0.5, -0.5), Vector2(0.5, 0.5), Vector2(-0.5, 0.5)])], 0.9), wm, Vector3(0, 0.4, 0), Vector3(-PI / 2, 0, 0)))
@@ -863,3 +868,14 @@ static func unlit(col: Color, on_top := false) -> StandardMaterial3D:
 	if on_top:
 		m.render_priority = 5
 	return m
+
+
+static var _wall_mat: StandardMaterial3D
+## One flat material for every wall panel; the colour rides on the vertices, so all walls draw together.
+static func wall_mat() -> StandardMaterial3D:
+	if _wall_mat == null:
+		_wall_mat = StandardMaterial3D.new()
+		_wall_mat.vertex_color_use_as_albedo = true
+		_wall_mat.roughness = 0.9
+		_wall_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return _wall_mat
