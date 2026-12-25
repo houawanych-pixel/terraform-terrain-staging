@@ -86,6 +86,16 @@ var _g_mid := Vector2.ZERO
 var _g_ang := 0.0
 var _pad_t := 0.0
 var _pad_on := false
+# terrain brush
+const BRUSHES := ["raise", "dig", "smooth", "snow", "grass"]
+var brush_mode := "raise"
+var brush_size := 3.0
+var _brush_at = null           # where the brush is touching the land right now
+var _brush_btns := {}
+var _brush_panel: PanelContainer
+var _brush_lbl: Label
+var _brush_ring: MeshInstance3D
+var _brush_snap = null
 
 func setup() -> void:
 	_build_3d()
@@ -149,6 +159,16 @@ void fragment() {
 	_sel_box.material_override = MeshLib.unlit(Color(1.0, 0.9, 0.2), true)
 	_sel_box.visible = false
 	_gizmo_root.add_child(_sel_box)
+	_brush_ring = MeshInstance3D.new()
+	var ring := TorusMesh.new()
+	ring.inner_radius = 0.94
+	ring.outer_radius = 1.0
+	ring.rings = 40
+	ring.ring_segments = 6
+	_brush_ring.mesh = ring
+	_brush_ring.material_override = MeshLib.unlit(Color(1.0, 0.95, 0.4), true)
+	_brush_ring.visible = false
+	_gizmo_root.add_child(_brush_ring)
 	for a in 3:
 		for s in [1, -1]:
 			var m := MeshInstance3D.new()
@@ -341,7 +361,7 @@ func _build_ui() -> void:
 	right.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	var rv := VBoxContainer.new()
 	right.add_child(rv)
-	for t in ["build", "move", "extrude", "erase"]:
+	for t in ["build", "move", "extrude", "erase", "terrain"]:
 		var b := _btn(t.capitalize(), _set_tool.bind(t), rv, Vector2(104, 50))
 		b.toggle_mode = true
 		_tool_btns[t] = b
@@ -360,6 +380,33 @@ func _build_ui() -> void:
 	_status = Label.new()
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	st.add_child(_status)
+
+	_brush_panel = _panel(Control.PRESET_BOTTOM_RIGHT, root)
+	_brush_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_brush_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_brush_panel.offset_left = -136
+	_brush_panel.offset_right = -136
+	_brush_panel.offset_top = -58
+	_brush_panel.offset_bottom = -58
+	var bv := VBoxContainer.new()
+	_brush_panel.add_child(bv)
+	var brow := HBoxContainer.new()
+	bv.add_child(brow)
+	for m in BRUSHES:
+		var bb := _btn(m.capitalize(), set_brush.bind(m), brow, Vector2(86, 48))
+		bb.toggle_mode = true
+		_brush_btns[m] = bb
+	var zrow := HBoxContainer.new()
+	bv.add_child(zrow)
+	_btn("Brush -", brush_step.bind(-1), zrow, Vector2(100, 44))
+	_brush_lbl = Label.new()
+	_brush_lbl.custom_minimum_size = Vector2(120, 0)
+	_brush_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	zrow.add_child(_brush_lbl)
+	_btn("Brush +", brush_step.bind(1), zrow, Vector2(100, 44))
+	_btn("Snow slide stage", snow_stage, zrow, Vector2(170, 44))
+	_brush_panel.visible = false
+	_brush_btns["raise"].button_pressed = true
 
 	_size_panel = _panel(Control.PRESET_BOTTOM_RIGHT, root)
 	_size_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
@@ -637,6 +684,8 @@ func _set_tool(t: String) -> void:
 			sel = null
 	_ghost.visible = false
 	_drop.visible = false
+	_brush_ring.visible = false
+	_brush_at = null
 	_status_update()
 
 func _status_update() -> void:
@@ -657,6 +706,8 @@ func _status_update() -> void:
 			s = "Extrude  -  tap a face to pull that whole flat area out one block"
 		"erase":
 			s = "Erase  -  tap or drag over parts"
+		"terrain":
+			s = "Terrain: " + brush_mode.capitalize() + "  -  " + {"raise": "hold or drag to push the land up", "dig": "hold or drag to dig a valley", "smooth": "drag to soften bumps", "snow": "drag to paint snow (steep snow is a slide)", "grass": "drag to paint grass"}[brush_mode]
 		"move":
 			if sel == null:
 				s = "Move  -  tap a part, or drag across a shape, to select it"
@@ -666,6 +717,8 @@ func _status_update() -> void:
 	_view_btn.text = "View: " + VIEW_NAME[view]
 	_update_count()
 	_size_panel.visible = tool == "move" and sel != null
+	_brush_panel.visible = tool == "terrain"
+	_brush_lbl.text = "Size %d" % int(brush_size)
 	if sel != null:
 		_size_lbl.text = "%d x %d x %d" % [sel["s"].x, sel["s"].y, sel["s"].z]
 
@@ -719,6 +772,52 @@ func _over_ui(pos: Vector2) -> bool:
 		if p.is_visible_in_tree() and p.get_global_rect().has_point(pos):
 			return true
 	return false
+
+# ---------------------------------------------------------------- terrain brush
+
+func set_brush(m: String) -> void:
+	brush_mode = m
+	for k in _brush_btns:
+		_brush_btns[k].button_pressed = k == m
+	_status_update()
+
+func brush_step(d: int) -> void:
+	brush_size = clampf(brush_size + d, 1.0, 8.0)
+	Sfx.play("ui_tap", -10.0)
+	_status_update()
+
+## One touch of the brush at a map point. Digging below the floor takes the plain ground there with it, so the valley shows.
+func brush_at(p: Vector2, amount: float) -> bool:
+	var t: Node3D = stage.terrain
+	if not t.brush(brush_mode, p, brush_size, amount):
+		return false
+	if brush_mode == "dig":
+		var r := int(ceil(brush_size))
+		for cz in range(int(p.y) - r, int(p.y) + r + 1):
+			for cx in range(int(p.x) - r, int(p.x) + r + 1):
+				var c := Vector3i(cx, 0, cz)
+				if stage.in_bounds(c) and stage.cells.has(c) and stage.cells[c]["p"] in ["ground", "dirt"]:
+					var low: float = minf(minf(t.h[t._i(cx, cz)], t.h[t._i(cx + 1, cz)]), minf(t.h[t._i(cx + 1, cz + 1)], t.h[t._i(cx, cz + 1)]))
+					if low < t.BASE - 0.05:
+						_put(c, null)
+	return true
+
+func _brush_pick(pos: Vector2) -> void:
+	var hit = stage.terrain.ray_hit(cam.project_ray_origin(pos), cam.project_ray_normal(pos))
+	_brush_at = hit
+	_brush_ring.visible = hit != null
+	if hit != null:
+		_brush_ring.position = hit + Vector3(0, 0.15, 0)
+		_brush_ring.scale = Vector3(brush_size, 1.0, brush_size)
+
+## A ready-made snow mountain with a slide, to play or to reshape.
+func snow_stage() -> void:
+	Demo.snow(stage)
+	main.apply_theme()
+	undo_stack.clear()
+	sel = null
+	_update_count()
+	_say("Snow slide stage: press PLAY, or reshape it with the brush")
 
 func _plane_axis() -> int:
 	return 2 if view == 2 else 1
@@ -885,7 +984,10 @@ func undo() -> void:
 		return
 	var g: Array = undo_stack.pop_back()
 	for i in range(g.size() - 1, -1, -1):
-		stage.set_cell(g[i][0], g[i][1])
+		if g[i][0] is String:
+			stage.terrain.restore(g[i][1])      # a brush stroke: the land goes back to how it was
+		else:
+			stage.set_cell(g[i][0], g[i][1])
 	sel = null
 	_status_update()
 
@@ -1161,6 +1263,11 @@ func _stroke_begin(pos: Vector2) -> void:
 			if pk.get("hit", false):
 				_erase_y = pk["cell"].y
 				erase(pk["cell"])
+		"terrain":
+			_brush_snap = stage.terrain.snapshot()
+			_brush_pick(pos)
+			if _brush_at != null:
+				brush_at(Vector2(_brush_at.x, _brush_at.z), 0.25 if brush_mode != "smooth" else 0.5)
 		"extrude":
 			if pk.get("hit", false):
 				var nrm: Vector3i = Vector3i.UP if view == 1 else (Vector3i(0, 0, 1) if view == 2 else (pk.get("place", pk["cell"]) - pk["cell"]))
@@ -1176,6 +1283,8 @@ func _stroke_begin(pos: Vector2) -> void:
 
 func _stroke_move(pos: Vector2) -> void:
 	match tool:
+		"terrain":
+			_brush_pick(pos)
 		"build":
 			var axis := _plane_axis()
 			var c = _pick_plane(pos, axis, (_plane_val + 0.5) if axis == 2 else float(_plane_val))
@@ -1205,6 +1314,12 @@ func _stroke_move(pos: Vector2) -> void:
 func _stroke_end() -> void:
 	_stroking = false
 	_ramp_from = null
+	if tool == "terrain":
+		if _brush_snap != null and (_brush_snap[0] != stage.terrain.h or _brush_snap[1] != stage.terrain.paint):
+			_group.append(["terrain", _brush_snap])
+		_brush_snap = null
+		_brush_at = null
+		_brush_ring.visible = false
 	if tool == "build" and not _group.is_empty():
 		var lo := Vector3i(999, 999, 999)
 		var hi := Vector3i(-999, -999, -999)
@@ -1227,6 +1342,11 @@ func _stroke_cancel() -> void:
 	for i in range(_group.size() - 1, -1, -1):
 		stage.set_cell(_group[i][0], _group[i][1])
 	_group = []
+	if _brush_snap != null:
+		stage.terrain.restore(_brush_snap)
+		_brush_snap = null
+	_brush_at = null
+	_brush_ring.visible = false
 	_ghost.visible = false
 	_drop.visible = false
 
@@ -1328,6 +1448,8 @@ func _unhandled_input(event: InputEvent) -> void:
 func _process(dt: float) -> void:
 	if not active:
 		return
+	if _stroking and tool == "terrain" and _brush_at != null:      # the brush keeps working while it is held
+		brush_at(Vector2(_brush_at.x, _brush_at.z), minf(dt, 0.05) * (4.0 if brush_mode != "smooth" else 6.0))
 	# camera
 	var c2 := Ctl.get_cam()
 	yaw -= c2.x * dt * 2.0

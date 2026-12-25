@@ -175,6 +175,8 @@ func run(m: Node3D) -> void:
 	await t_sounds()
 	print("== Sample stage ==")
 	await t_demo()
+	print("== Terrain brush and snow slide ==")
+	await t_terrain()
 	print("RESULT: %d passed, %d failed" % [passed, failed])
 	get_tree().quit(1 if failed > 0 else 0)
 
@@ -2394,6 +2396,88 @@ func t_demo() -> void:
 				Ctl.release("jump")
 		await frames(1)
 	ok(h.won, "a scripted hero plays the sample stage from start to goal (coins %d)" % h.coins)
+	if not h.won:
+		print("    stopped at ", h.global_position, " waypoint ", wp, " dead ", h.dead)
+	go(Vector3.ZERO)
+	main.stop_play()
+
+func t_terrain() -> void:
+	arena()
+	ed._set_tool("terrain")
+	var tr: Node3D = stage.terrain
+	ok(tr.is_flat() and tr.height_at(10.5, 7.5) < -50.0, "a new stage has flat, untouched land")
+	ed.set_brush("raise")
+	ed.brush_size = 3.0
+	for i in 20:
+		ed.brush_at(Vector2(10, 7), 0.25)
+	stage.flush()
+	var top: float = tr.height_at(10.0, 7.0)
+	ok(top > 5.5 and tr.height_at(12.0, 7.0) < top and tr.height_at(12.0, 7.0) > 1.0, "the Raise brush pushes up a rounded hill (peak %.1f)" % top)
+	ok(absf(stage.floor_below(Vector3(10, 12, 7)) - top) < 0.05, "the hill counts as floor for enemies and shadows")
+	var h := await play()
+	drop_at(h, Vector3(10.0, top + 2.0, 7.0))
+	await frames(50)
+	ok(h.is_on_floor() and absf(h.global_position.y - top) < 0.4, "the hero stands on top of the hill (%.2f)" % h.global_position.y)
+	ok(not h.sliding, "grass does not make you slide")
+	main.stop_play()
+	ed.set_brush("smooth")
+	for i in 30:
+		ed.brush_at(Vector2(10, 7), 0.5)
+	ok(tr.height_at(10.0, 7.0) < top - 0.3, "the Smooth brush softens the peak (%.1f)" % tr.height_at(10.0, 7.0))
+	ed.set_brush("dig")
+	ed._group = []
+	for i in 12:
+		ed.brush_at(Vector2(16, 5), 0.25)
+	ed._commit()
+	stage.flush()
+	ok(tr.height_at(16.0, 5.0) < 0.6 and not stage.cells.has(Vector3i(16, 0, 5)), "the Dig brush cuts a valley below the floor and takes the ground with it (%.2f)" % tr.height_at(16.0, 5.0))
+	ok(stage.cells.has(Vector3i(5, 0, 10)), "ground away from the brush is left alone")
+	ed.set_brush("snow")
+	ed.brush_at(Vector2(10, 7), 1.0)
+	ok(tr.snow_at(10.0, 7.0) and not tr.snow_at(18.0, 10.0), "the Snow brush paints snow only where it touches")
+	ed.set_brush("grass")
+	ed.brush_at(Vector2(10, 7), 1.0)
+	ok(not tr.snow_at(10.0, 7.0), "the Grass brush paints it back")
+	# a real stroke on the screen, then Undo
+	var before: PackedFloat32Array = tr.h.duplicate()
+	ed.set_brush("raise")
+	var sp: Vector2 = main.cam.unproject_position(Vector3(6, 1, 9))
+	ed._stroke_begin(sp)
+	for i in 20:
+		ed._process(0.05)
+	ed._stroke_end()
+	ok(tr.height_at(6.0, 9.0) > 2.0, "holding the brush on the screen keeps raising the land (%.1f)" % tr.height_at(6.0, 9.0))
+	ed.undo()
+	ok(tr.h == before, "Undo puts the land back")
+	var data: Dictionary = stage.to_data()
+	var txt := JSON.stringify(data)
+	stage.clear_all()
+	ok(tr.is_flat(), "clearing the stage flattens the land")
+	stage.from_data(JSON.parse_string(txt))
+	ok(absf(tr.height_at(10.0, 7.0) - data["terrain"]["h"][tr._i(10, 7)]) < 0.02, "the land is saved and loaded with the stage")
+	ed._set_tool("build")
+	# the snow mountain: ride the slide from the summit to the goal
+	Demo.snow(stage)
+	main.apply_theme()
+	ok(stage.rules["theme"] == "snow" and stage.find_part("start").size() == 1 and stage.find_part("goal").size() == 1, "the snow slide stage has a start on the summit and a goal")
+	h = await play()
+	ok(h.global_position.y > 11.0, "the hero starts on the summit (%.1f)" % h.global_position.y)
+	var slid := 0
+	var fast := 0.0
+	var wp := 1
+	for i in 2400:
+		if h.won or h.dead:
+			break
+		wp = i
+		var aim: Vector2 = Demo.slide_ahead(Vector2(h.global_position.x, h.global_position.z), 4.0)
+		var to := Vector3(aim.x - h.global_position.x, 0, aim.y - h.global_position.z)
+		go(to.normalized())
+		if h.sliding:
+			slid += 1
+			fast = maxf(fast, Vector2(h.velocity.x, h.velocity.z).length())
+		await frames(1)
+	ok(slid > 120 and fast > 9.0, "the hero slides down the snow (%d frames, top speed %.1f)" % [slid, fast])
+	ok(h.won, "the slide carries the hero from the summit to the goal (coins %d)" % h.coins)
 	if not h.won:
 		print("    stopped at ", h.global_position, " waypoint ", wp, " dead ", h.dead)
 	go(Vector3.ZERO)

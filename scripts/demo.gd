@@ -119,3 +119,90 @@ static func build(st: Node3D) -> void:
 	st.set_cell(Vector3i(44, 1, 26), {"p": "lift", "r": 0, "c": "up"})
 	st.set_cell(Vector3i(40, 1, 30), {"p": "lift", "r": 0, "c": "west"})
 	st.flush()
+
+## "Snowslide Peak": a snow mountain shaped with the terrain sheet. You start on the summit and ride the slide down to the goal.
+const SLIDE := [Vector2(10, 16), Vector2(18, 8), Vector2(29, 9), Vector2(34, 18), Vector2(27, 25), Vector2(38, 27), Vector2(45.5, 27.5)]
+
+## Along the slide: how far each corner is from the top, as a share of the whole run.
+static func _slide_marks() -> Array:
+	var acc := [0.0]
+	for i in SLIDE.size() - 1:
+		acc.append(acc[i] + SLIDE[i].distance_to(SLIDE[i + 1]))
+	for i in acc.size():
+		acc[i] /= acc[-1]
+	return acc
+
+static func slide_height(s: float) -> float:
+	return lerpf(12.0, 1.0, clampf(s / 0.9, 0.0, 1.0))      # the last tenth is the flat run-out
+
+static func snow(st: Node3D) -> void:
+	st.clear_all()
+	st.rules = {"time": 0, "need": "goal", "theme": "snow"}
+	_fill(st, Vector3i(1, 0, 1), Vector3i(46, 0, 30), "ground")
+	var t: Node3D = st.terrain
+	var marks := _slide_marks()
+	var top := SLIDE[0] - Vector2(3, 0)
+	for vz in t.NZ + 1:
+		for vx in t.NX + 1:
+			var p := Vector2(vx, vz)
+			var near := 1e9
+			var near_h := 0.0
+			var land: float = clampf(13.6 - 0.62 * maxf(0.0, p.distance_to(top) - 2.5), t.BASE, 12.0)      # the summit
+			for i in SLIDE.size() - 1:
+				var a: Vector2 = SLIDE[i]
+				var b: Vector2 = SLIDE[i + 1]
+				var k := clampf((p - a).dot(b - a) / (b - a).length_squared(), 0.0, 1.0)
+				var d := p.distance_to(a + (b - a) * k)
+				var hh := slide_height(lerpf(marks[i], marks[i + 1], k))
+				land = maxf(land, hh + 1.6 - 0.75 * maxf(0.0, d - 3.4))      # the ridge the slide runs along
+				if d < near:
+					near = d
+					near_h = hh
+			var v := land
+			if near < 2.2:
+				v = near_h - 0.5 * (1.0 - pow(near / 2.2, 2.0))       # the trough you ride in
+			elif near < 3.4:
+				v = near_h + 1.6 * smoothstep(2.2, 3.4, near)       # its banks
+			if p.distance_to(top) < 3.0:
+				v = 12.0
+			t.h[t._i(vx, vz)] = clampf(v, t.BASE, t.HIGH)
+			t.paint[t._i(vx, vz)] = t.TRACK if near < 1.7 else t.SNOW
+	t.dirty = true
+	st.set_cell(Vector3i(int(top.x), 12, int(top.y)), {"p": "start", "r": 0})
+	st.set_cell(Vector3i(45, 1, 27), {"p": "goal", "r": 0})
+	var n := 0
+	for i in SLIDE.size() - 2:
+		for j in 4:
+			var q: Vector2 = SLIDE[i].lerp(SLIDE[i + 1], (j + 0.5) / 4.0)
+			var hh := slide_height(lerpf(marks[i], marks[i + 1], (j + 0.5) / 4.0))
+			var c := Vector3i(int(q.x), int(round(hh - 0.5)), int(q.y))
+			if not st.cells.has(c):
+				st.set_cell(c, {"p": "coin", "r": 0})
+				n += 1
+	st.set_cell(Vector3i(40, 1, 21), {"p": "grub", "r": 1})
+	st.flush()
+
+## A point a little further down the slide than where you are: what a rider steers for.
+static func slide_ahead(p: Vector2, lead: float) -> Vector2:
+	var best := 1e9
+	var bi := 0
+	var bk := 0.0
+	for i in SLIDE.size() - 1:
+		var a: Vector2 = SLIDE[i]
+		var b: Vector2 = SLIDE[i + 1]
+		var k := clampf((p - a).dot(b - a) / (b - a).length_squared(), 0.0, 1.0)
+		var dd := p.distance_to(a + (b - a) * k)
+		if dd < best:
+			best = dd
+			bi = i
+			bk = k
+	var left := lead
+	var at: Vector2 = SLIDE[bi].lerp(SLIDE[bi + 1], bk)
+	while bi < SLIDE.size() - 1:
+		var seg: float = at.distance_to(SLIDE[bi + 1])
+		if seg >= left:
+			return at.move_toward(SLIDE[bi + 1], left)
+		left -= seg
+		at = SLIDE[bi + 1]
+		bi += 1
+	return SLIDE[-1]
