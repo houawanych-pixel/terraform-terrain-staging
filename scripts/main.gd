@@ -141,8 +141,10 @@ func _build_world() -> void:
 	add_child(sea)
 
 ## Applies the stage's theme: ground images, sky, light and the sea below.
-func apply_theme() -> void:
-	var t: String = stage.rules.get("theme", "meadow")
+var world := 0             # which world the look is set for: 0 Main, 1 Under
+func apply_theme(area := 0) -> void:
+	world = area
+	var t: String = stage.rules.get("theme", "meadow") if area == 0 else stage.rules.get("theme2", "night")
 	if not MeshLib.THEMES.has(t):
 		t = "meadow"
 	MeshLib.set_theme(t)
@@ -566,6 +568,7 @@ func stop_play() -> void:
 		return
 	mode = "edit"
 	Sfx.music("")
+	apply_theme(editor.area if editor != null else 0)
 	checkpoint = null
 	actors.queue_free()
 	actors = null
@@ -748,6 +751,8 @@ func _process(dt: float) -> void:
 			cam_pitch = lerpf(cam_pitch, -0.42, 1.0 - exp(-0.6 * dt))
 	_update_play_cam(minf(1.0, dt * 8.0))
 	_fire_cannons(dt)
+	if stage.area_at(hero.global_position) != world and not hero.dead:
+		apply_theme(stage.area_at(hero.global_position))       # stepped through to the other world
 	var bn := boss_near()
 	Sfx.boss_music(bn != null)
 	var bkey: float = -1.0 if bn == null else float(bn.hp)

@@ -2,6 +2,7 @@ extends Node
 ## End-to-end checks: builds stages with the editor, then plays them with a scripted hero.
 
 const Demo = preload("res://scripts/demo.gd")
+const MeshLib = preload("res://scripts/mesh_lib.gd")
 const AutoBuild = preload("res://scripts/autobuild.gd")
 var main: Node3D
 var stage: Node3D
@@ -103,6 +104,8 @@ func run(m: Node3D) -> void:
 	await t_v10()
 	print("== Seesaw, swinging claw, rail cart, glass tube ==")
 	await t_v14()
+	print("== Under world ==")
+	await t_under()
 	print("== Noct, Veil and Nova ==")
 	await t_heroes3()
 	print("== Bolt and Blade ==")
@@ -1355,6 +1358,48 @@ func t_v14() -> void:
 	await frames(3)
 	ok(rode and h.holder == null and h.global_position.x > 12.8, "walking into a glass tube carries the hero through and shoots him out the far end (x %.1f)" % h.global_position.x)
 	main.stop_play()
+
+func t_under() -> void:
+	arena()
+	var UZ: int = stage.UNDER_Z
+	ok(stage.in_bounds(Vector3i(5, 1, UZ + 5)) and not stage.in_bounds(Vector3i(5, 1, 60)) and stage.area_of(Vector3i(5, 1, UZ + 5)) == 1, "the stage has a second world, set well away from the first")
+	var n_main: int = stage.count_parts(0)
+	ed.toggle_area()
+	ok(ed.area == 1 and stage.count_parts(1) > 500 and stage.count_parts(0) == n_main and stage.part_at(Vector3i(10, 0, UZ + 10)) == "stone", "switching the editor to the Under world lays a stone floor to start from")
+	ok(ed._inb(Vector3i(10, 1, UZ + 10)) and not ed._inb(Vector3i(10, 1, 10)), "in the Under world the editor only builds there")
+	ok(ed._count_lbl.text.contains(str(stage.count_parts(1))), "each world has its own parts count")
+	ed.toggle_area()
+	ok(ed.area == 0 and ed._inb(Vector3i(10, 1, 10)), "and switching back builds in the Main world again")
+	put(Vector3i(8, 1, 7), "rift")
+	stage.cells[Vector3i(8, 1, 7)]["c"] = "E"
+	stage.set_cell(Vector3i(8, 1, UZ + 7), {"p": "rift", "r": 0, "c": "E"})
+	stage.set_cell(Vector3i(20, 1, UZ + 7), {"p": "rift", "r": 0, "c": "F"})
+	stage.set_cell(Vector3i(18, 1, 7), {"p": "rift", "r": 0, "c": "F"})
+	stage.set_cell(Vector3i(12, 1, UZ + 7), {"p": "coin", "r": 0})
+	stage.rules["theme2"] = "lava"
+	stage.flush()
+	var h := await play()
+	ok(main.world == 0 and MeshLib.theme == "meadow", "play starts in the Main world with its theme")
+	drop_at(h, Vector3(8.5, 1.0, 7.5))
+	await frames(12)
+	ok(stage.area_at(h.global_position) == 1 and absf(h.global_position.x - 8.5) < 1.0, "a red rift gate carries the hero to the red gate in the Under world")
+	await frames(3)
+	ok(main.world == 1 and MeshLib.theme == "lava", "and the look changes to the Under world's theme")
+	await frames(20)
+	ok(h.is_on_floor() and not h.dead, "the hero stands on the Under world's floor")
+	drop_at(h, Vector3(12.5, 1.0, UZ + 7.5))
+	await frames(6)
+	ok(h.coins == 1, "things in the Under world work as usual")
+	drop_at(h, Vector3(20.5, 1.0, UZ + 7.5))
+	await frames(15)
+	ok(stage.area_at(h.global_position) == 0 and absf(h.global_position.x - 18.5) < 1.0 and MeshLib.theme == "meadow", "a violet gate brings him back to the Main world")
+	main.stop_play()
+	ok(Parts.variant_label("E") == "red pair" and Parts.RIFTS.size() == 6, "rift gates come in six colours")
+	var data: Dictionary = stage.to_data()
+	stage.clear_all()
+	stage.from_data(data)
+	ok(stage.part_at(Vector3i(8, 1, UZ + 7)) == "rift" and stage.count_parts(1) > 500, "saving and loading keeps both worlds")
+	stage.rules.erase("theme2")
 
 func t_heroes3() -> void:
 	# Noct: backdash, double jump into bat flight

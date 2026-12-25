@@ -44,6 +44,10 @@ var _part_btns := {}
 var _cat_btns := {}
 var _rules_panel: PanelContainer
 var _music_btn: Button
+var area := 0               # which world is being built: 0 Main, 1 Under
+var _area_btn: Button
+var _theme2_btn: Button
+var _bounds: MeshInstance3D
 var _hero_btn: Button
 var _auto_panel: PanelContainer
 var _auto_btn: Button
@@ -98,6 +102,7 @@ func _build_3d() -> void:
 	bounds.scale = Vector3(stage.SIZE)
 	bounds.material_override = MeshLib.unlit(Color(1, 1, 1, 0.25))
 	_gizmo_root.add_child(bounds)
+	_bounds = bounds
 	_plane = MeshInstance3D.new()
 	var q := QuadMesh.new()
 	q.size = Vector2(1, 1)
@@ -239,6 +244,7 @@ func _build_ui() -> void:
 	left.grow_horizontal = Control.GROW_DIRECTION_END
 	var lv := VBoxContainer.new()
 	left.add_child(lv)
+	_area_btn = _btn("World: Main", toggle_area, lv, Vector2(128, 46))
 	_view_btn = _btn("View: Angled", _cycle_view, lv, Vector2(128, 46))
 	var cr := HBoxContainer.new()
 	lv.add_child(cr)
@@ -339,6 +345,7 @@ func _build_ui() -> void:
 	_time_btn = _btn("", cycle_time, rvb, Vector2(460, 56))
 	_need_btn = _btn("", cycle_need, rvb, Vector2(460, 56))
 	_theme_btn = _btn("", cycle_theme, rvb, Vector2(460, 56))
+	_theme2_btn = _btn("", cycle_theme2, rvb, Vector2(460, 56))
 	_hero_btn = _btn("", cycle_hero, rvb, Vector2(460, 56))
 	_music_btn = _btn("", cycle_music, rvb, Vector2(460, 56))
 	_sound_btn = _btn("", toggle_sound, rvb, Vector2(460, 56))
@@ -441,6 +448,7 @@ func _rules_refresh() -> void:
 	_time_btn.text = "Time limit: " + ("none" if t == 0 else "%d seconds" % t)
 	_need_btn.text = "To clear: " + Parts.NEED_TEXT[stage.rules.get("need", "goal")]
 	_theme_btn.text = "Theme: " + MeshLib.THEMES[stage.rules.get("theme", "meadow")]["name"]
+	_theme2_btn.text = "Under world theme: " + MeshLib.THEMES[stage.rules.get("theme2", "night")]["name"]
 	_hero_btn.text = "Hero: " + Parts.HERO_NAMES[stage.rules.get("hero", "runner")]
 	_music_btn.text = "Music: " + Sfx.MUSIC_NAMES[stage.rules.get("music", "bright")]
 	_sound_btn.text = "Sound: " + ("on" if Sfx.on else "off")
@@ -459,8 +467,47 @@ func cycle_theme() -> void:
 	Sfx.play("ui_tap", -10.0)
 	var i: int = Parts.THEME_LIST.find(stage.rules.get("theme", "meadow"))
 	stage.rules["theme"] = Parts.THEME_LIST[(i + 1) % Parts.THEME_LIST.size()]
-	main.apply_theme()
+	main.apply_theme(area)
 	_rules_refresh()
+
+func cycle_theme2() -> void:
+	Sfx.play("ui_tap", -10.0)
+	var i: int = Parts.THEME_LIST.find(stage.rules.get("theme2", "night"))
+	stage.rules["theme2"] = Parts.THEME_LIST[(i + 1) % Parts.THEME_LIST.size()]
+	main.apply_theme(area)
+	_rules_refresh()
+
+## A cell the editor may build in: inside the stage, and in the world being worked on.
+func _inb(c: Vector3i) -> bool:
+	return stage.in_bounds(c) and stage.area_of(c) == area
+
+## Switches between building the Main world and the Under world. An empty Under world gets a stone floor to start from.
+func toggle_area() -> void:
+	set_area(1 - area)
+	Sfx.play("ui_turn", -8.0)
+
+func set_area(a: int) -> void:
+	if a == area:
+		return
+	var dz: int = (a - area) * stage.UNDER_Z
+	area = a
+	focus.z += dz
+	depth += dz
+	pad_cell.z += dz
+	sel = null
+	last_shape = null
+	_bounds.position.z = stage.area_z(area)
+	_area_btn.text = "World: " + ("Main" if area == 0 else "Under")
+	if area == 1 and stage.count_parts(1) == 0:
+		for x in range(2, 46):
+			for z in range(4, 24):
+				stage.set_cell(Vector3i(x, 0, stage.UNDER_Z + z), {"p": "stone", "r": 0})
+		stage.flush()
+		_say("Under world: link it to the Main world with two rift gates of the same colour")
+	else:
+		_say("Building the %s world" % ("Main" if area == 0 else "Under"))
+	main.apply_theme(area)
+	_update_count()
 
 func cycle_hero() -> void:
 	Sfx.play("ui_tap", -10.0)
@@ -549,14 +596,14 @@ func _status_update() -> void:
 func _update_count() -> void:
 	if _count_lbl == null:
 		return
-	var n: int = stage.count_parts()
+	var n: int = stage.count_parts(area)
 	_count_lbl.text = "Parts\n%d / %d" % [n, Parts.LIMIT_TOTAL]
 	var full := n >= Parts.LIMIT_TOTAL
 	_count_lbl.add_theme_color_override("font_color", Color(1.0, 0.45, 0.4) if full else (Color(1.0, 0.85, 0.4) if n > Parts.LIMIT_TOTAL * 0.9 else Color(0.92, 0.96, 1.0)))
 
 ## True when there is room for n more parts; says why not otherwise.
 func _room(n: int, part_name := "") -> bool:
-	if stage.count_parts() + n > Parts.LIMIT_TOTAL:
+	if stage.count_parts(area) + n > Parts.LIMIT_TOTAL:
 		Sfx.play("ui_error")
 		_say("Part limit reached (%d). Erase something first." % Parts.LIMIT_TOTAL)
 		return false
@@ -574,7 +621,7 @@ func _cycle_view() -> void:
 
 func _layer_step(d: int) -> void:
 	if view == 2:
-		depth = clampi(depth + d, 0, stage.SIZE.z - 1)
+		depth = clampi(depth + d, stage.area_z(area), stage.area_z(area) + stage.SIZE.z - 1)
 	else:
 		layer = clampi(layer + d, 0, stage.SIZE.y - 1)
 	pad_cell.y = layer
@@ -615,7 +662,7 @@ func _pick_plane(pos: Vector2, axis: int, value: float) -> Variant:
 		c.z = int(floor(value))
 	else:
 		c.y = int(round(value))
-	return c if stage.in_bounds(c) else null
+	return c if _inb(c) else null
 
 ## Finds what a screen point means: the part under it and where a new part would go.
 func pick(pos: Vector2) -> Dictionary:
@@ -634,7 +681,7 @@ func pick(pos: Vector2) -> Dictionary:
 	if not r.is_empty() and r["dist"] <= plane_t + 0.01:
 		var place: Vector3i = r["cell"] + r["normal"]
 		var out := {"cell": r["cell"], "hit": true}
-		if stage.in_bounds(place):
+		if _inb(place):
 			out["place"] = place
 		return out
 	if pc != null:
@@ -685,7 +732,7 @@ func _commit() -> void:
 	_group = []
 
 func place(c: Vector3i) -> bool:
-	if not stage.in_bounds(c) or stage.part_at(c) != "":
+	if not _inb(c) or stage.part_at(c) != "":
 		return false
 	var single: bool = Parts.DEFS[part].get("single", false)
 	if not _room(0 if (single and not stage.find_part(part).is_empty()) else 1, part):
@@ -709,7 +756,7 @@ func draw_ramp(from: Vector3i, dir: int, n: int) -> int:
 	for i in n:
 		var rise := (i / 2) if gentle else i
 		var c := from + step * i + Vector3i(0, rise, 0)
-		if not stage.in_bounds(c):
+		if not _inb(c):
 			break
 		for y in range(from.y, c.y):
 			var u := Vector3i(c.x, y, c.z)
@@ -786,7 +833,7 @@ func extrude(cell: Vector3i, normal: Vector3i) -> int:
 	while not todo.is_empty() and region.size() < 600:
 		var c: Vector3i = todo.pop_back()
 		var out := c + normal
-		if stage.part_at(c) != p or not stage.in_bounds(out) or stage.part_at(out) != "":
+		if stage.part_at(c) != p or not _inb(out) or stage.part_at(out) != "":
 			continue
 		region.append(c)
 		for v: Vector3i in steps:
@@ -837,7 +884,7 @@ func move_sel(d: Vector3i) -> bool:
 	var list := _sel_cells()
 	for c: Vector3i in list:
 		var t := c + d
-		if not stage.in_bounds(t) or (stage.part_at(t) != "" and not _in_sel(t)):
+		if not _inb(t) or (stage.part_at(t) != "" and not _in_sel(t)):
 			Sfx.play("ui_error")
 			_say("Can't move there - something is in the way")
 			return false
@@ -873,7 +920,7 @@ func stretch(axis: int, dir: int) -> bool:
 			if c[axis] == o[axis] + s[axis] - 1:
 				var t := c
 				t[axis] += 1
-				if not stage.in_bounds(t) or stage.part_at(t) != "":
+				if not _inb(t) or stage.part_at(t) != "":
 					_say("No room to grow that way")
 					return false
 				add.append([t, stage.cells.get(c)])
@@ -938,6 +985,7 @@ func _toggle_auto() -> void:
 func auto_build(level: String, seed_n := -1) -> void:
 	if seed_n < 0:
 		seed_n = randi() % 1000000
+	set_area(0)
 	last_auto = AutoBuild.build(stage, level, seed_n)
 	main.apply_theme()
 	undo_stack.clear()
@@ -950,6 +998,7 @@ func auto_build(level: String, seed_n := -1) -> void:
 	_say("Auto build: %s stage made - press PLAY (tap Auto again for another)" % AutoBuild.NAMES[level])
 
 func _new_stage() -> void:
+	set_area(0)
 	Demo.flat(stage)
 	stage.rules = {"time": 0, "need": "goal", "theme": "meadow"}
 	main.apply_theme()
@@ -964,6 +1013,7 @@ func _save() -> void:
 	_say("Saved" if ok else "Could not save")
 
 func _load() -> void:
+	set_area(0)
 	if stage.load_file(SAVE_PATH):
 		main.apply_theme()
 		undo_stack.clear()
@@ -1077,7 +1127,8 @@ func _pan(delta: Vector2) -> void:
 		fwd = Vector3(-sin(yaw), 0, -cos(yaw))
 		right.y = 0
 	focus += (-right.normalized() * delta.x + fwd.normalized() * delta.y) * k
-	focus = focus.clamp(Vector3(-4, -2, -4), Vector3(stage.SIZE) + Vector3(4, 4, 4))
+	var zo := Vector3(0, 0, stage.area_z(area))
+	focus = focus.clamp(Vector3(-4, -2, -4) + zo, Vector3(stage.SIZE) + Vector3(4, 4, 4) + zo)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not active:
@@ -1182,7 +1233,7 @@ func _process(dt: float) -> void:
 			var stepv := Vector3i(roundi(f.x), 0, roundi(f.z))
 			if view == 2:
 				stepv = Vector3i(roundi(kv.x), -roundi(kv.y), 0)
-			pad_cell = (pad_cell + stepv).clamp(Vector3i.ZERO, stage.SIZE - Vector3i.ONE)
+			pad_cell = (pad_cell + stepv).clamp(Vector3i(0, 0, stage.area_z(area)), stage.SIZE - Vector3i.ONE + Vector3i(0, 0, stage.area_z(area)))
 			if view == 2:
 				pad_cell.z = depth
 			else:
@@ -1202,7 +1253,7 @@ func _process(dt: float) -> void:
 	else:
 		_plane.rotation = Vector3(-PI / 2, 0, 0)
 		_plane.scale = Vector3(stage.SIZE.x, stage.SIZE.z, 1)
-		_plane.position = Vector3(stage.SIZE.x * 0.5, layer + 0.02, stage.SIZE.z * 0.5)
+		_plane.position = Vector3(stage.SIZE.x * 0.5, layer + 0.02, stage.SIZE.z * 0.5 + stage.area_z(area))
 		_plane.material_override.set_shader_parameter("cells", Vector2(stage.SIZE.x, stage.SIZE.z))
 	# selection gizmo
 	var show: bool = tool == "move" and sel != null

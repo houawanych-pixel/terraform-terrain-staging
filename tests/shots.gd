@@ -51,6 +51,38 @@ func run(m: Node3D) -> void:
 		if main.icons.size() >= Parts.ORDER.size():
 			break
 		await wait(1)
+	if OS.get_environment("SHOT_ONLY") == "under":
+		ed._new_stage()
+		st.set_cell(Vector3i(7, 1, 12), {"p": "rift", "r": 0, "c": "E"})
+		st.flush()
+		ed.toggle_area()
+		var UZ: int = st.UNDER_Z
+		st.rules["theme2"] = "lava"
+		main.apply_theme(1)
+		st.set_cell(Vector3i(7, 1, UZ + 12), {"p": "rift", "r": 0, "c": "E"})
+		st.set_cell(Vector3i(14, 1, UZ + 12), {"p": "rift", "r": 0, "c": "C"})
+		for x in range(9, 13):
+			st.set_cell(Vector3i(x, 1, UZ + 14), {"p": "brick", "r": 0})
+			st.set_cell(Vector3i(x, 1, UZ + 10), {"p": "coin", "r": 0})
+		st.set_cell(Vector3i(11, 1, UZ + 12), {"p": "grub", "r": 0})
+		st.flush()
+		ed.focus = Vector3(10, 1, UZ + 12)
+		ed.dist = 13
+		ed.yaw = 0.5
+		ed.pitch = -0.7
+		await wait(8)
+		await snap("36_under_editor")
+		main.start_play()
+		await pwait(6)
+		main.hero.global_position = Vector3(7.5, 1.0, 12.5)
+		await pwait(30)
+		await wait(2)
+		await snap("37_under_play")
+		print("E2E the red gate took the hero to the Under world: ", st.area_at(main.hero.global_position) == 1)
+		main.stop_play()
+		ed.toggle_area()
+		get_tree().quit(0)
+		return
 	if OS.get_environment("SHOT_ONLY").begins_with("hero:"):
 		for hk in OS.get_environment("SHOT_ONLY").substr(5).split(","):
 			ed._new_stage()

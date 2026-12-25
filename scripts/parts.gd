@@ -12,8 +12,9 @@ const CATS := ["Terrain", "Items", "Enemies", "Gizmos"]
 const SUITS := ["heart", "spade", "diamond", "club"]
 const SUIT_COL := {"heart": Color(0.88, 0.16, 0.22), "spade": Color(0.30, 0.25, 0.70),
 	"diamond": Color(0.95, 0.62, 0.10), "club": Color(0.13, 0.60, 0.30)}
-const RIFTS := ["A", "B", "C", "D"]
-const RIFT_COL := {"A": Color(0.2, 0.9, 1.0), "B": Color(1.0, 0.3, 0.85), "C": Color(0.6, 1.0, 0.25), "D": Color(1.0, 0.6, 0.15)}
+const RIFTS := ["A", "B", "C", "D", "E", "F"]
+const RIFT_NAMES := {"A": "blue", "B": "pink", "C": "green", "D": "orange", "E": "red", "F": "violet"}
+const RIFT_COL := {"A": Color(0.2, 0.9, 1.0), "B": Color(1.0, 0.3, 0.85), "C": Color(0.6, 1.0, 0.25), "D": Color(1.0, 0.6, 0.15), "E": Color(1.0, 0.2, 0.2), "F": Color(0.7, 0.5, 1.0)}
 ## Parts that come in kinds; the Turn button steps through them.
 const BOSS_TYPES := ["stalker", "charger", "jumper", "gunner", "flyer"]
 const THEME_LIST := ["meadow", "desert", "snow", "night", "lava"]
@@ -97,7 +98,7 @@ const DEFS := {
 	"boss": {"name": "Mech boss", "cat": "Enemies", "enemy": true, "note": "three stomps on the head; Type picks the boss"},
 	"start": {"name": "Start pad", "cat": "Gizmos", "single": true},
 	"goal": {"name": "Goal beacon", "cat": "Gizmos"},
-	"rift": {"name": "Rift gate", "cat": "Gizmos"},
+	"rift": {"name": "Rift gate", "cat": "Gizmos", "note": "step in to jump to the other gate of the same colour, in this world or the Under world; Type changes the colour"},
 	"door": {"name": "Key door", "cat": "Gizmos", "solid": true, "col": Color(0.3, 0.3, 0.3)},
 	"pswitch": {"name": "Power switch", "cat": "Gizmos"},
 	"checkpoint": {"name": "Checkpoint flag", "cat": "Gizmos", "note": "you restart here after touching it"},
@@ -144,7 +145,7 @@ func variant_label(v: String) -> String:
 	if LIFT_DIRS.has(v):
 		return "moves up and down" if v == "up" else "moves " + v
 	if RIFTS.has(v):
-		return "pair " + v
+		return RIFT_NAMES[v] + " pair"
 	if DEFS.has(v):
 		return DEFS[v]["name"]
 	return v.capitalize()

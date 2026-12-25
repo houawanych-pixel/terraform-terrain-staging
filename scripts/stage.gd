@@ -3,6 +3,9 @@ extends Node3D
 
 const MeshLib = preload("res://scripts/mesh_lib.gd")
 const SIZE := Vector3i(48, 16, 32)
+## A stage has two worlds: the Main world and an Under world of the same size, set far apart so neither is seen from the other.
+## Rift gates of one colour link them.
+const UNDER_Z := 400
 const VIS := ["ground", "dirt", "slope", "gslope_lo", "gslope_hi", "stone", "brick", "box", "box_used", "ice", "powblock", "cannon",
 	"toggle_red", "toggle_blue", "tblock_red", "tblock_blue", "tblock_first", "tblock_second", "falling", "spikes", "bouncer", "conveyor", "burner",
 	"door_heart", "door_spade", "door_diamond", "door_club"]
@@ -52,7 +55,7 @@ func _ready() -> void:
 		else:
 			mm.mesh = MeshLib.block_mesh(p)
 		mmi.multimesh = mm
-		mmi.custom_aabb = AABB(Vector3.ZERO, Vector3(SIZE))
+		mmi.custom_aabb = AABB(Vector3.ZERO, Vector3(SIZE.x, SIZE.y, UNDER_Z + SIZE.z))
 		add_child(mmi)
 		_mm[p] = mmi
 
@@ -65,7 +68,17 @@ func _physics_process(_dt: float) -> void:
 	flush()
 
 static func in_bounds(c: Vector3i) -> bool:
-	return c.x >= 0 and c.y >= 0 and c.z >= 0 and c.x < SIZE.x and c.y < SIZE.y and c.z < SIZE.z
+	return c.x >= 0 and c.y >= 0 and c.x < SIZE.x and c.y < SIZE.y and ((c.z >= 0 and c.z < SIZE.z) or (c.z >= UNDER_Z and c.z < UNDER_Z + SIZE.z))
+
+## 0 = Main world, 1 = Under world.
+static func area_of(c: Vector3i) -> int:
+	return 1 if c.z >= UNDER_Z / 2 else 0
+
+static func area_at(p: Vector3) -> int:
+	return 1 if p.z >= UNDER_Z * 0.5 else 0
+
+static func area_z(area: int) -> int:
+	return UNDER_Z * area
 
 static func cell_of(p: Vector3) -> Vector3i:
 	return Vector3i(floori(p.x), floori(p.y), floori(p.z))
@@ -110,8 +123,14 @@ func set_cell(c: Vector3i, data) -> void:
 	_update_prop(c)
 	_refresh_line_props(c)
 
-func count_parts() -> int:
-	return cells.size()
+func count_parts(area := -1) -> int:
+	if area < 0:
+		return cells.size()
+	var n := 0
+	for c in cells:
+		if area_of(c) == area:
+			n += 1
+	return n
 
 func count_enemies() -> int:
 	var n := 0
