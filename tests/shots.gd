@@ -51,6 +51,40 @@ func run(m: Node3D) -> void:
 		if main.icons.size() >= Parts.ORDER.size():
 			break
 		await wait(1)
+	if OS.get_environment("SHOT_ONLY") == "title":
+		main.cam_chase = true
+		main.show_title()
+		await pwait(30)
+		await wait(3)
+		await snap("38_title")
+		main.title_ui.show_list(true)
+		await wait(3)
+		await snap("39_stage_list")
+		main.leave_title("stage:trial")
+		await pwait(40)
+		await wait(2)
+		await snap("40_ready_stage")
+		main.stop_play()
+		ed.focus = Vector3(24, 1, 16)
+		ed.dist = 44
+		ed.yaw = 0.0
+		ed.pitch = -1.0
+		await wait(6)
+		await snap("41_ready_stage_editor")
+		ed._toggle_menu()
+		await wait(3)
+		await snap("42_menu")
+		ed._toggle_menu()
+		ed._toggle_parts()
+		await wait(3)
+		await snap("43_parts")
+		ed._toggle_parts()
+		ed._toggle_rules()
+		await wait(3)
+		await snap("44_rules")
+		ed._toggle_rules()
+		get_tree().quit(0)
+		return
 	if OS.get_environment("SHOT_ONLY") == "under":
 		ed._new_stage()
 		st.set_cell(Vector3i(7, 1, 12), {"p": "rift", "r": 0, "c": "E"})
@@ -255,7 +289,7 @@ func run(m: Node3D) -> void:
 	await wait(3)
 	print("E2E finger drag erases blocks: ", st.part_at(Vector3i(24, 1, 21)) == "" and st.part_at(Vector3i(25, 1, 21)) == "")
 	# 3. parts panel
-	await click(Vector2(60, 46))
+	await click(ed._parts_btn.get_global_rect().get_center())
 	await wait(3)
 	print("E2E Parts button opens the parts list: ", ed._parts_panel.visible)
 	await snap("3_parts_list")
@@ -431,6 +465,8 @@ func run(m: Node3D) -> void:
 		st.set_cell(c4, null)
 	st.flush()
 	ed.part = "grub"
+	ed._toggle_menu()
+	await wait(3)
 	await click(ed._toggle_btn_rules.get_global_rect().get_center())
 	await wait(3)
 	print("E2E Rules button opens the stage rules: ", ed._rules_panel.visible)
@@ -446,6 +482,9 @@ func run(m: Node3D) -> void:
 		await snap("23_theme_" + th)
 	ed.cycle_theme()
 	# auto build: open the panel by touch, pick each level by touch
+	ed._toggle_menu()
+	await wait(3)
+	await snap("26a_menu")
 	await click(ed._auto_btn.get_global_rect().get_center())
 	await wait(3)
 	print("E2E Auto button opens the auto build choices: ", ed._auto_panel.visible)
@@ -453,6 +492,8 @@ func run(m: Node3D) -> void:
 	var n_lv := 0
 	for lv in ["easy", "medium", "hard"]:
 		if not ed._auto_panel.visible:
+			ed._toggle_menu()
+			await wait(3)
 			await click(ed._auto_btn.get_global_rect().get_center())
 			await wait(3)
 		await click(ed._auto_btns[lv].get_global_rect().get_center())

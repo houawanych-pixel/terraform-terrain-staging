@@ -8,6 +8,10 @@ What a full stage-maker toolbox needs, and where this game stands. Every part he
 - Hero moves: run, jump, twirl (safe on spikes), wall jump, ground pound, bouncing shot (tap), straight shot (hold, then let go), ladder climb, glide
 - Enemies: Grub, Bramble (spiked), Scrap bot (rebuilds), Iron cap (fireproof), Shellback (kick the shell), Flit (flyer), Shade (moves when your back is turned), Snapper (biting plant), Lobber (thrower). Walkers can be big, winged, or stacked on each other.
 - Bosses: five boss types on two rigged mech bodies: black-gold (Stalker, Gunner, Flyer) and blue-gold (Charger, Jumper), 3 stomps each
+- Title screen: a playground you run around in, with MAKE, PLAY and AUTO; Home in the menu returns to it
+- Seven ready-made stages under PLAY (the hand-built Meadow Climb plus six auto builds picked and checked start-to-goal, each with its own hero, theme, music and an Under world bonus room)
+- Friendlier interface: cream rounded buttons on blue panels, a Menu for Home, Auto build, Stage rules, New, Save and Load
+- Auto builds leave landing room after a jump before the next drop; the seesaw plank sits half a block high
 - Two worlds per stage: Main and Under (World button in the editor), each 48 x 16 x 32 blocks with its own 3000-part count and its own theme; rift gates of the same colour link them, six colours
 - Heroes: Noct (dark, long sword and cape: combo, second jump, backdash, hold Jump after the second jump to fly as a bat), Veil (white, sword that takes the power of what it cuts down, second jump, backdash) and Nova (orange, arm cannon: running jumps spin and knock out enemies, hold Pound to roll as a ball, Fire in the ball lays a bomb)
 - Heroes: Bolt (blue, arm cannon: tap for pellets, hold and release for a charged blast, crouch + jump while running is a dash) and Blade (red, energy sword: three-stroke combo, mid-air second jump, dash). Both use the shared rigged model and the same motion clips

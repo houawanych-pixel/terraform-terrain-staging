@@ -5,6 +5,8 @@ extends RefCounted
 
 const LEVELS := ["easy", "medium", "hard"]
 const NAMES := {"easy": "Easy", "medium": "Medium", "hard": "Hard"}
+const JUMPY := ["gap", "spikes", "burner", "hurdle", "gauntlet", "seesaw", "claw", "cart", "bridge", "tube", "step_up"]
+const PITS := ["gap", "cart", "claw", "seesaw", "tube", "bridge"]
 const CZ := 16                     # middle line of the path
 const SET := {
 	"easy": {"legs": [16], "half": 3, "gap": 2, "big": 0.0, "foes": [1, 2], "time": 0,
@@ -99,6 +101,10 @@ static func build(stage: Node3D, level: String, seed_n: int) -> Dictionary:
 			var pick: String = names[rng.randi() % names.size()]
 			if pick == last or (pick == "step_up" and h >= 2) or (pick == "step_down" and h <= 0):
 				continue
+			# after something you have to jump, leave room to land before the next drop
+			if last in JUMPY and pick in PITS and end_x - x > 6:
+				_floor(st, x, x + 1, h, half)
+				x += 2
 			var n := _chunk(st, rng, cfg, pick, x, h, half, end_x)
 			if n <= 0:
 				if end_x - x < 4:

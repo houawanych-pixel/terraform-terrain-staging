@@ -71,6 +71,49 @@ func run(m: Node3D) -> void:
 		print("RESULT: %d passed, %d failed" % [passed, failed])
 		get_tree().quit(0)
 		return
+	if OS.get_environment("SWEEP") != "":
+		for lv in OS.get_environment("SWEEP").split(","):
+			for sd in range(100, 112):
+				if main.mode == "play":
+					main.stop_play()
+				var inf3: Dictionary = AutoBuild.build(stage, lv, sd)
+				var uq := {}
+				for k in inf3["chunks"]:
+					uq[k] = true
+				var hs := await bot_run(inf3["route"], 4500)
+				print("SWEEP ", lv, " ", sd, " ", "WIN" if hs.won else "fail at %s" % str(hs.global_position.snapped(Vector3(0.1, 0.1, 0.1))), " kinds ", uq.size(), " ", inf3["chunks"])
+				main.stop_play()
+		get_tree().quit(0)
+		return
+	if OS.get_environment("CALIB") != "":
+		Demo.flat(stage)
+		for x in range(2, 46):
+			for z in range(4, 12):
+				put(Vector3i(x, 0, z), "ground")
+		var hc := await play()
+		for hold in [2, 4, 6, 8, 10, 12, 16]:
+			drop_at(hc, Vector3(4.5, 1.0, 7.5))
+			await frames(20)
+			go(Vector3.RIGHT)
+			await frames(25)
+			var xa: float = hc.global_position.x
+			var jm: Dictionary = await jump_and_measure(hc, hold)
+			go(Vector3.ZERO)
+			print("CAL hold ", hold, " dist ", snappedf(jm["x"] - xa, 0.01), " top ", snappedf(jm["top"] - 1.0, 0.01))
+			await frames(30)
+		get_tree().quit(0)
+		return
+	if OS.get_environment("SEEDS") != "":
+		# list what each seed builds, to pick varied ones for the ready-made stages
+		for lv in ["easy", "medium", "hard"]:
+			for sd in range(100, 112):
+				var inf2: Dictionary = AutoBuild.build(stage, lv, sd)
+				var uniq := {}
+				for k in inf2["chunks"]:
+					uniq[k] = true
+				print("SEED ", lv, " ", sd, " kinds ", uniq.size(), " n ", inf2["chunks"].size(), " ", inf2["chunks"])
+		get_tree().quit(0)
+		return
 	if OS.get_environment("DBG_AUTO") != "":
 		var parts := OS.get_environment("DBG_AUTO").split(",")
 		var inf: Dictionary = AutoBuild.build(stage, parts[0], int(parts[1]))
@@ -104,6 +147,8 @@ func run(m: Node3D) -> void:
 	await t_v10()
 	print("== Seesaw, swinging claw, rail cart, glass tube ==")
 	await t_v14()
+	print("== Title and ready-made stages ==")
+	await t_title()
 	print("== Under world ==")
 	await t_under()
 	print("== Noct, Veil and Nova ==")
@@ -1298,10 +1343,10 @@ func t_v14() -> void:
 	var sw := actor("seesaw.gd")
 	drop_at(h, Vector3(12.3, 2.3, 7.5))
 	await frames(70)
-	ok(sw.tilt > 0.25 and h.is_on_floor() and h.global_position.y < 1.85, "the seesaw tips down under the hero (tilt %.2f, hero at %.2f)" % [sw.tilt, h.global_position.y])
+	ok(sw.tilt > 0.15 and h.is_on_floor() and h.global_position.y < 1.4, "the seesaw tips down under the hero (tilt %.2f, hero at %.2f)" % [sw.tilt, h.global_position.y])
 	drop_at(h, Vector3(8.7, 3.0, 7.5))
 	await frames(110)
-	ok(sw.tilt < -0.25 and h.is_on_floor(), "and tips the other way when he stands on the other end (tilt %.2f)" % sw.tilt)
+	ok(sw.tilt < -0.15 and h.is_on_floor(), "and tips the other way when he stands on the other end (tilt %.2f)" % sw.tilt)
 	drop_at(h, Vector3(3.5, 1.0, 3.5))
 	await frames(80)
 	ok(absf(sw.tilt) < 0.02, "it levels out when nobody is on it")
@@ -1359,8 +1404,62 @@ func t_v14() -> void:
 	ok(rode and h.holder == null and h.global_position.x > 12.8, "walking into a glass tube carries the hero through and shoots him out the far end (x %.1f)" % h.global_position.x)
 	main.stop_play()
 
+func t_title() -> void:
+	arena()
+	put(Vector3i(15, 3, 7), "stone")
+	var mine: int = stage.count_parts()
+	main.show_title()
+	await frames(10)
+	ok(main.title_on and main.mode == "play" and main.title_ui.visible and main.hero != null and stage.find_part("goal").is_empty(), "the title screen is a playground you are already running around in")
+	var h: CharacterBody3D = main.hero
+	var x0: float = h.global_position.x
+	go(Vector3.RIGHT)
+	await frames(40)
+	go(Vector3.ZERO)
+	ok(h.global_position.x > x0 + 2.0 and h.is_on_floor(), "the hero can run about on it")
+	main.leave_title("make")
+	await frames(3)
+	ok(not main.title_on and main.mode == "edit" and not main.title_ui.visible and stage.count_parts() == mine and stage.part_at(Vector3i(15, 3, 7)) == "stone", "MAKE opens the editor with your own stage as you left it")
+	main.show_title()
+	await frames(5)
+	main.leave_title("stage:first")
+	await frames(5)
+	ok(main.mode == "play" and stage.rules["hero"] == "runner" and stage.find_part("boss").size() == 1 and stage.count_parts(1) > 100, "PLAY starts a ready-made stage, with a bonus room in its Under world")
+	main.stop_play()
+	# every ready-made stage can be run from start to goal, and its bonus room is reachable and returns
+	var Stages = load("res://scripts/stages.gd")
+	for e in Stages.LIST:
+		if not e.has("level"):
+			continue
+		if main.mode == "play":
+			main.stop_play()
+		var info: Dictionary = Stages.build(e["id"], stage)
+		var want_hero: String = stage.rules["hero"]
+		stage.rules["hero"] = "runner"
+		var hh := await bot_run(info["route"], 4500)
+		var won: bool = hh.won
+		main.stop_play()
+		stage.rules["hero"] = want_hero
+		ok(won, "ready-made stage '%s' can be run from start to goal" % e["name"])
+	Stages.build("picnic", stage)
+	var hb := await play()
+	var gate: Vector3i = Vector3i.ZERO
+	for c in stage.find_part("rift"):
+		if stage.area_of(c) == 0:
+			gate = c
+	ok(hb.kind == "puff", "a ready-made stage sets its own hero")
+	drop_at(hb, stage.center(gate) - Vector3(0, 0.5, 0))
+	await frames(14)
+	ok(stage.area_at(hb.global_position) == 1 and hb.is_on_floor(), "its blue gate by the start leads to the bonus room")
+	main.stop_play()
+	arena()
+	stage.rules = {"time": 0, "need": "goal", "theme": "meadow"}
+	main.apply_theme()
+
 func t_under() -> void:
 	arena()
+	stage.rules = {"time": 0, "need": "goal", "theme": "meadow"}
+	main.apply_theme()
 	var UZ: int = stage.UNDER_Z
 	ok(stage.in_bounds(Vector3i(5, 1, UZ + 5)) and not stage.in_bounds(Vector3i(5, 1, 60)) and stage.area_of(Vector3i(5, 1, UZ + 5)) == 1, "the stage has a second world, set well away from the first")
 	var n_main: int = stage.count_parts(0)
@@ -1956,6 +2055,7 @@ func t_rails() -> void:
 
 ## A simple runner: heads for the goal, hops gaps, walls and hurting floor. Kept unhurt so only the layout is judged.
 var _trace := false
+var _stuck := 0
 func bot_run(route: Array, max_frames: int) -> CharacterBody3D:
 	var h := await play()
 	var wp := 0
@@ -1975,24 +2075,74 @@ func bot_run(route: Array, max_frames: int) -> CharacterBody3D:
 			continue
 		var dir := to.normalized()
 		go(dir)
+		if not h.is_on_floor() and h.velocity.y < 0.0 and h.holder == null:
+			# coming down (say after bouncing off an enemy): don't sail on into a drop when there is ground right here
+			var here_ok: bool = stage.floor_below(p + Vector3(0, 0.3, 0)) > p.y - 4.0
+			var ahead_pit: bool = stage.floor_below(p + dir * 1.1 + Vector3(0, 0.3, 0)) < p.y - 6.0
+			if here_ok and ahead_pit:
+				go(Vector3.ZERO)
 		if h.is_on_floor() and held == 0:
-			var jump := h.is_on_wall()
-			for d in [0.7, 1.3]:
-				var a: Vector3 = p + dir * d + Vector3(0, 0.3, 0)
-				if stage.floor_below(a) < p.y - 1.6:
-					jump = true
-				if stage.part_at(stage.cell_of(a) + Vector3i(0, -1, 0)) in ["spikes", "burner"]:
-					jump = true
-			# riding a seesaw or a cart: walk it, don't leap off
-			if stage.floor_below(p + Vector3(0, 0.3, 0)) < p.y - 0.6:
-				jump = h.is_on_wall()
-			# a glass tube mouth just ahead: walk in instead of jumping the gap
-			for d in [0.3, 0.9]:
-				if stage.part_at(stage.cell_of(p + dir * d + Vector3(0, 0.5, 0))) == "tube":
-					jump = false
+			# look along the way ahead: where does trouble start (a drop, hurting floor, a wall) and where is it safe again?
+			var bad_from := -1.0
+			var safe_at := -1.0
+			var wall := false
+			var on_thing: bool = stage.floor_below(p + Vector3(0, 0.3, 0)) < p.y - 0.6      # riding a seesaw or a cart
+			var d := 0.3
+			var lift := 0.0                 # a slope ahead is walked up, not jumped
+			var last_ramp := Vector3i(-99, 0, 0)
+			while d < 6.0:
+				var a: Vector3 = p + dir * d + Vector3(0, 0.3 + lift, 0)
+				var ac: Vector3i = stage.cell_of(a)
+				if Parts.wedge(stage.part_at(ac)) and ac != last_ramp:
+					last_ramp = ac
+					lift += 1.0
+					d += 0.2
+					continue
+				var solid_ahead: bool = stage.solid_at(ac) and ac != last_ramp
+				var under: String = stage.part_at(ac + Vector3i(0, -1, 0))
+				var bad: bool = solid_ahead or stage.floor_below(a) < p.y + lift - 1.6 or under in ["spikes", "burner"]
+				if bad and bad_from < 0.0:
+					bad_from = d
+					wall = solid_ahead
+				elif not bad and bad_from >= 0.0:
+					safe_at = d
+					break
+				d += 0.2
+			var tube_near := false
+			for d2 in [0.3, 0.9]:
+				if stage.part_at(stage.cell_of(p + dir * d2 + Vector3(0, 0.5, 0))) == "tube":
+					tube_near = true
+			var jump: bool = bad_from >= 0.0 and bad_from <= (0.5 if wall else 0.9) and not tube_near
+			if h.is_on_wall() and not tube_near:
+				jump = true
+				wall = true
+			if on_thing:
+				# on a seesaw or cart: keep walking and let it tip; only hop if really stuck against the far edge
+				_stuck = _stuck + 1 if h.is_on_wall() else 0
+				jump = _stuck > 30
+				if jump:
+					_stuck = 0
+			else:
+				_stuck = 0
 			if jump:
+				# the shortest hop that clears it and comes down on safe ground
+				var need: float = (safe_at if safe_at > 0.0 else 4.6) + 0.45
+				held = 22
+				for opt in [[2, 2.9], [6, 3.35], [10, 3.9], [16, 4.35]]:
+					if wall and opt[0] < 6:
+						continue
+					if opt[1] < need:
+						continue
+					var land: Vector3 = p + dir * opt[1] + Vector3(0, 0.3, 0)
+					var land_ok := true
+					for back in [0.0, 0.45]:
+						var lp: Vector3 = land - dir * back
+						if stage.floor_below(lp) < p.y - 1.6 or stage.part_at(stage.cell_of(lp) + Vector3i(0, -1, 0)) in ["spikes", "burner"]:
+							land_ok = false
+					if land_ok:
+						held = opt[0]
+						break
 				Ctl.press("jump")
-				held = 16
 		if held > 0:
 			held -= 1
 			if held == 0:

@@ -93,6 +93,13 @@ func _ready() -> void:
 		Demo.build(stage)
 	editor._update_count()
 	apply_theme()
+	title_ui = preload("res://scripts/title_ui.gd").new()
+	title_ui.main = self
+	title_ui.theme = editor.make_theme()
+	title_ui.visible = false
+	hint_layer.add_child(title_ui)
+	if not special:
+		show_title()
 	if args.has("--selftest"):
 		var t = load("res://tests/tests.gd").new()
 		add_child(t)
@@ -141,6 +148,44 @@ func _build_world() -> void:
 	add_child(sea)
 
 ## Applies the stage's theme: ground images, sky, light and the sea below.
+var title_ui: Control
+var title_on := false       # the title playground is running
+const Stages = preload("res://scripts/stages.gd")
+
+## The title screen: play starts at once in a small playground, with the menu over it.
+func show_title() -> void:
+	if mode == "play":
+		stop_play()
+	editor.set_area(0)
+	_title_keep = stage.to_data()       # whatever was being built comes back with MAKE
+	Stages.build("title", stage)
+	apply_theme()
+	title_on = true
+	start_play()
+	title_ui.show_list(false)
+	title_ui.visible = true
+
+var _title_keep := {}
+
+## Leaves the title: "make" opens the editor on your own stage, "auto" opens Auto build, "stage:<id>" plays a ready-made stage.
+func leave_title(what: String) -> void:
+	if not title_on:
+		return
+	title_on = false
+	title_ui.visible = false
+	stop_play()
+	stage.from_data(_title_keep)
+	if what.begins_with("stage:"):
+		Stages.build(what.substr(6), stage)
+	editor.undo_stack.clear()
+	editor._update_count()
+	editor._rules_refresh()
+	apply_theme()
+	if what.begins_with("stage:"):
+		start_play()
+	elif what == "auto":
+		editor._toggle_auto()
+
 var world := 0             # which world the look is set for: 0 Main, 1 Under
 func apply_theme(area := 0) -> void:
 	world = area
@@ -212,7 +257,8 @@ func start_play() -> void:
 	mode = "play"
 	Sfx.play("ui_play")
 	Sfx.music(String(stage.rules.get("music", "bright")))
-	stage.save_file(editor.SAVE_PATH.replace("stage1", "autosave"))
+	if not title_on:
+		stage.save_file(editor.SAVE_PATH.replace("stage1", "autosave"))
 	editor.set_active(false)
 	Ctl.clear()
 	stage.begin_play()

@@ -554,13 +554,13 @@ static func prop(part: String, variant := "") -> Node3D:
 			n.add_child(_mi(plate([PackedVector2Array([Vector2(-0.5, -0.5), Vector2(0.5, -0.5), Vector2(0.5, 0.5), Vector2(-0.5, 0.5)])], 0.9), wm, Vector3(0, 0.4, 0), Vector3(-PI / 2, 0, 0)))
 		"seesaw", "seesaw_plank":
 			var plank := PackedVector2Array([Vector2(-2.5, -0.5), Vector2(-2.3, -0.5), Vector2(2.3, -0.5), Vector2(2.5, -0.5), Vector2(2.5, 0.5), Vector2(-2.5, 0.5)])
-			n.add_child(_mi(plate([plank], 0.2), _mat(Color(0.8, 0.55, 0.25), 0.7), Vector3(0, 0.4, 0), Vector3(-PI / 2, 0, 0)))
+			n.add_child(_mi(plate([plank], 0.2), _mat(Color(0.8, 0.55, 0.25), 0.7), Vector3(0, -0.1, 0), Vector3(-PI / 2, 0, 0)))
 			for sx in [-2.3, 2.3]:
-				n.add_child(_mi(plate([PackedVector2Array([Vector2(-0.16, -0.5), Vector2(0.16, -0.5), Vector2(0.16, 0.5), Vector2(-0.16, 0.5)])], 0.03), _mat(Color(0.9, 0.25, 0.25), 0.6), Vector3(sx, 0.51, 0), Vector3(-PI / 2, 0, 0)))
+				n.add_child(_mi(plate([PackedVector2Array([Vector2(-0.16, -0.5), Vector2(0.16, -0.5), Vector2(0.16, 0.5), Vector2(-0.16, 0.5)])], 0.03), _mat(Color(0.9, 0.25, 0.25), 0.6), Vector3(sx, 0.01, 0), Vector3(-PI / 2, 0, 0)))
 			if part == "seesaw":
-				n.add_child(_mi(plate([PackedVector2Array([Vector2(-0.45, -0.5), Vector2(0.45, -0.5), Vector2(0.12, 0.3), Vector2(-0.12, 0.3)])], 0.7), _mat(Color(0.35, 0.37, 0.45), 0.4, 0.0, 0.5)))
+				n.add_child(_mi(plate([PackedVector2Array([Vector2(-0.45, -0.5), Vector2(0.45, -0.5), Vector2(0.12, -0.2), Vector2(-0.12, -0.2)])], 0.7), _mat(Color(0.35, 0.37, 0.45), 0.4, 0.0, 0.5)))
 		"seesaw_base":
-			n.add_child(_mi(plate([PackedVector2Array([Vector2(-0.45, -0.5), Vector2(0.45, -0.5), Vector2(0.12, 0.3), Vector2(-0.12, 0.3)])], 0.7), _mat(Color(0.35, 0.37, 0.45), 0.4, 0.0, 0.5)))
+			n.add_child(_mi(plate([PackedVector2Array([Vector2(-0.45, -0.5), Vector2(0.45, -0.5), Vector2(0.12, -0.2), Vector2(-0.12, -0.2)])], 0.7), _mat(Color(0.35, 0.37, 0.45), 0.4, 0.0, 0.5)))
 		"claw", "claw_arm":
 			if part == "claw":
 				n.add_child(_mi(lathe([Vector2(0, 0.5), Vector2(0.3, 0.5), Vector2(0.3, 0.38), Vector2(0.14, 0.3), Vector2(0, 0.3)], 8), _mat(Color(0.3, 0.32, 0.4), 0.4, 0.0, 0.6)))

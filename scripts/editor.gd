@@ -44,6 +44,8 @@ var _part_btns := {}
 var _cat_btns := {}
 var _rules_panel: PanelContainer
 var _music_btn: Button
+var _menu_panel: PanelContainer
+var _parts_btn: Button
 var area := 0               # which world is being built: 0 Main, 1 Under
 var _area_btn: Button
 var _theme2_btn: Button
@@ -165,29 +167,62 @@ void fragment() {
 
 # ---------------------------------------------------------------- UI
 
-func _style(col: Color, border := Color(0, 0, 0, 0)) -> StyleBoxFlat:
+func _style(col: Color, border := Color(0, 0, 0, 0), radius := 16) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = col
-	s.set_corner_radius_all(12)
+	s.set_corner_radius_all(radius)
 	s.set_content_margin_all(8)
 	if border.a > 0.0:
 		s.set_border_width_all(3)
 		s.border_color = border
 	return s
 
+## Soft raised button: a rounded shape with a little shadow under it.
+func _soft(col: Color, border := Color(0.1, 0.16, 0.36), pushed := false) -> StyleBoxFlat:
+	var s := _style(col, border)
+	s.shadow_color = Color(0, 0, 0, 0.28)
+	s.shadow_size = 0 if pushed else 3
+	s.shadow_offset = Vector2(0, 0 if pushed else 3)
+	return s
+
+const CREAM := Color(0.99, 0.97, 0.9)
+const INK := Color(0.1, 0.14, 0.32)
+const SUN := Color(1.0, 0.75, 0.2)
+
+## The look of the whole interface: cream rounded buttons with dark lettering on bright blue rounded panels,
+## and a sunny orange for whatever is switched on.
 func make_theme() -> Theme:
 	var t := Theme.new()
-	t.default_font_size = 18
-	var navy := Color(0.09, 0.12, 0.19, 0.92)
-	t.set_stylebox("normal", "Button", _style(navy))
-	t.set_stylebox("hover", "Button", _style(Color(0.14, 0.19, 0.29, 0.95)))
-	t.set_stylebox("pressed", "Button", _style(Color(0.1, 0.42, 0.5), Color(0.4, 1.0, 1.0)))
-	t.set_stylebox("disabled", "Button", _style(Color(0.09, 0.12, 0.19, 0.5)))
+	t.default_font_size = 19
+	t.set_stylebox("normal", "Button", _soft(CREAM))
+	t.set_stylebox("hover", "Button", _soft(Color(1.0, 0.95, 0.75)))
+	t.set_stylebox("pressed", "Button", _soft(SUN, Color(1, 1, 1), true))
+	t.set_stylebox("disabled", "Button", _soft(Color(0.8, 0.8, 0.78, 0.6)))
 	t.set_stylebox("focus", "Button", StyleBoxEmpty.new())
-	t.set_stylebox("panel", "PanelContainer", _style(Color(0.06, 0.08, 0.13, 0.9)))
-	t.set_color("font_color", "Button", Color(0.92, 0.96, 1.0))
-	t.set_color("font_color", "Label", Color(0.92, 0.96, 1.0))
+	var panel := _style(Color(0.13, 0.3, 0.68, 0.9), Color(1, 1, 1, 0.85), 20)
+	panel.set_content_margin_all(10)
+	t.set_stylebox("panel", "PanelContainer", panel)
+	for c in ["font_color", "font_hover_color", "font_focus_color"]:
+		t.set_color(c, "Button", INK)
+	t.set_color("font_pressed_color", "Button", INK)
+	t.set_color("font_hover_pressed_color", "Button", INK)
+	t.set_color("font_color", "Label", Color(1, 1, 1))
+	t.set_color("font_outline_color", "Label", Color(0.05, 0.1, 0.3, 0.8))
+	t.set_constant("outline_size", "Label", 4)
 	return t
+
+## A big coloured pill button for the main choices.
+func _pill(text: String, col: Color, cb: Callable, parent: Node, size := Vector2(300, 60)) -> Button:
+	var b := _btn(text, cb, parent, size)
+	b.add_theme_stylebox_override("normal", _soft(col, Color(1, 1, 1)))
+	b.add_theme_stylebox_override("hover", _soft(col.lightened(0.12), Color(1, 1, 1)))
+	b.add_theme_stylebox_override("pressed", _soft(col.darkened(0.15), Color(1, 1, 1), true))
+	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		b.add_theme_color_override(c, Color(1, 1, 1))
+	b.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.5))
+	b.add_theme_constant_override("outline_size", 5)
+	b.add_theme_font_size_override("font_size", 22)
+	return b
 
 func _btn(text: String, cb: Callable, parent: Node, size := Vector2(104, 50)) -> Button:
 	var b := Button.new()
@@ -221,7 +256,8 @@ func _build_ui() -> void:
 	var th := HBoxContainer.new()
 	th.add_theme_constant_override("separation", 6)
 	top.add_child(th)
-	_btn("Parts", _toggle_parts, th, Vector2(86, 64))
+	_pill("Menu", Color(0.95, 0.45, 0.2), _toggle_menu, th, Vector2(92, 64))
+	_parts_btn = _pill("Parts", Color(0.15, 0.68, 0.38), _toggle_parts, th, Vector2(92, 64))
 	_pal_box = HBoxContainer.new()
 	_pal_box.add_theme_constant_override("separation", 4)
 	th.add_child(_pal_box)
@@ -234,11 +270,46 @@ func _build_ui() -> void:
 	_count_lbl.custom_minimum_size = Vector2(104, 0)
 	_count_lbl.add_theme_font_size_override("font_size", 15)
 	th.add_child(_count_lbl)
-	_toggle_btn_rules = _btn("Rules", _toggle_rules, th, Vector2(74, 64))
-	_auto_btn = _btn("Auto", _toggle_auto, th, Vector2(70, 64))
-	_btn("New", _new_stage, th, Vector2(70, 64))
-	_btn("Save", _save, th, Vector2(70, 64))
-	_btn("Load", _load, th, Vector2(70, 64))
+	# the menu: everything that is not building
+	_menu_panel = PanelContainer.new()
+	root.add_child(_menu_panel)
+	_menu_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
+	_menu_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_menu_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_panels.append(_menu_panel)
+	var mvb := VBoxContainer.new()
+	mvb.add_theme_constant_override("separation", 8)
+	_menu_panel.add_child(mvb)
+	var ml := Label.new()
+	ml.text = "Menu"
+	ml.add_theme_font_size_override("font_size", 26)
+	ml.add_theme_color_override("font_color", Color(1.0, 0.88, 0.3))
+	mvb.add_child(ml)
+	var mg := GridContainer.new()
+	mg.columns = 2
+	mg.add_theme_constant_override("h_separation", 8)
+	mg.add_theme_constant_override("v_separation", 8)
+	mvb.add_child(mg)
+	_pill("Home", Color(0.55, 0.4, 0.9), func():
+		_menu_panel.visible = false
+		main.show_title(), mg, Vector2(250, 62))
+	_auto_btn = _pill("Auto build", Color(0.2, 0.55, 0.95), func():
+		_menu_panel.visible = false
+		_toggle_auto(), mg, Vector2(250, 62))
+	_toggle_btn_rules = _pill("Stage rules", Color(0.15, 0.68, 0.38), func():
+		_menu_panel.visible = false
+		_toggle_rules(), mg, Vector2(250, 62))
+	_pill("New stage", Color(0.95, 0.6, 0.1), func():
+		_menu_panel.visible = false
+		_new_stage(), mg, Vector2(250, 62))
+	_pill("Save", Color(0.2, 0.62, 0.7), func():
+		_menu_panel.visible = false
+		_save(), mg, Vector2(250, 62))
+	_pill("Load", Color(0.2, 0.62, 0.7), func():
+		_menu_panel.visible = false
+		_load(), mg, Vector2(250, 62))
+	_btn("Close", _toggle_menu, mvb, Vector2(200, 50))
+	_menu_panel.visible = false
 
 	var left := _panel(Control.PRESET_CENTER_LEFT, root)
 	left.grow_horizontal = Control.GROW_DIRECTION_END
@@ -275,9 +346,8 @@ func _build_ui() -> void:
 	var play := _panel(Control.PRESET_BOTTOM_LEFT, root)
 	play.grow_horizontal = Control.GROW_DIRECTION_END
 	play.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	var pb := _btn("PLAY", func(): main.start_play(), play, Vector2(128, 62))
-	pb.add_theme_stylebox_override("normal", _style(Color(0.1, 0.55, 0.3)))
-	pb.add_theme_font_size_override("font_size", 24)
+	var pb := _pill("PLAY", Color(0.12, 0.72, 0.32), func(): main.start_play(), play, Vector2(150, 70))
+	pb.add_theme_font_size_override("font_size", 30)
 
 	var st := _panel(Control.PRESET_CENTER_BOTTOM, root)
 	st.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -974,6 +1044,13 @@ func _turn(kind_only := false) -> void:
 func select_cell(c: Vector3i) -> void:
 	sel = {"o": c, "s": Vector3i.ONE}
 	_status_update()
+
+func _toggle_menu() -> void:
+	Sfx.play("ui_open", -12.0)
+	_menu_panel.visible = not _menu_panel.visible
+	_parts_panel.visible = false
+	_rules_panel.visible = false
+	_auto_panel.visible = false
 
 func _toggle_auto() -> void:
 	Sfx.play("ui_open", -12.0)

@@ -2,7 +2,7 @@ extends AnimatableBody3D
 ## Seesaw: a five-block plank on a pivot. It tips toward whichever side the hero stands on and levels out again.
 
 const MeshLib = preload("res://scripts/mesh_lib.gd")
-const MAX_TILT := 0.42
+const MAX_TILT := 0.21        # the low end just reaches the floor
 var hero: CharacterBody3D
 var axis := Vector3.RIGHT      # the way the plank runs
 var home := Vector3.ZERO
@@ -14,7 +14,7 @@ func _ready() -> void:
 	var b := BoxShape3D.new()
 	b.size = Vector3(5.0, 0.2, 1.0)
 	cs.shape = b
-	cs.position.y = 0.4
+	cs.position.y = -0.1         # the plank sits half a block above the floor it stands on
 	add_child(cs)
 	add_child(MeshLib.prop("seesaw_plank"))
 
@@ -24,7 +24,7 @@ func _physics_process(dt: float) -> void:
 		var rel := hero.global_position - home
 		var along := rel.dot(axis)
 		var side := rel.dot(Vector3.UP.cross(axis))
-		if absf(along) < 2.7 and absf(side) < 0.75 and rel.y > -1.6 and rel.y < 1.9:
+		if absf(along) < 2.7 and absf(side) < 0.75 and rel.y > -1.8 and rel.y < 1.6:
 			want = clampf(along / 2.0, -1.0, 1.0) * MAX_TILT
 	tilt = move_toward(tilt, want, dt * (1.1 if want != 0.0 else 0.7))
 	# the plank runs along local X; turning about the side axis drops the +X end for a positive tilt

@@ -32,7 +32,10 @@ func _input(event: InputEvent) -> void:
 		if event.pressed:
 			var p: Vector2 = event.position
 			if _edit_rect.has_point(p):
-				main.stop_play()
+				if main.title_on:
+					main.leave_title("make")
+				else:
+					main.stop_play()
 				get_viewport().set_input_as_handled()
 				return
 			if _cam_rect.has_point(p):
@@ -111,7 +114,7 @@ func reset() -> void:
 func _draw() -> void:
 	var f := get_theme_default_font()
 	draw_style_box(_box(Color(0.09, 0.12, 0.19, 0.9)), _edit_rect)
-	draw_string(f, _edit_rect.position + Vector2(0, 36), "EDIT", HORIZONTAL_ALIGNMENT_CENTER, _edit_rect.size.x, 22, Color.WHITE)
+	draw_string(f, _edit_rect.position + Vector2(0, 36), "MAKE" if main.title_on else "EDIT", HORIZONTAL_ALIGNMENT_CENTER, _edit_rect.size.x, 22, Color.WHITE)
 	draw_style_box(_box(Color(0.09, 0.12, 0.19, 0.9)), _cam_rect)
 	draw_string(f, _cam_rect.position + Vector2(0, 35), "CAM: CHASE" if main.cam_chase else "CAM: FREE", HORIZONTAL_ALIGNMENT_CENTER, _cam_rect.size.x, 18, Color(0.5, 1.0, 1.0) if main.cam_chase else Color.WHITE)
 	var hero = main.hero
