@@ -689,10 +689,10 @@ func _animate(dt: float, hv: Vector3) -> void:
 				var fl := sin(_bat_t * 22.0) * 0.7
 				_bat_node.get_node("WingL").rotation.x = fl
 				_bat_node.get_node("WingR").rotation.x = -fl
-				_bat_node.scale = Vector3.ONE * height() * 1.15
+				_bat_node.scale = Vector3.ONE * height() * 0.58
 		if _ball_node != null:
 			_ball_node.visible = ball
-			_ball_node.scale = Vector3.ONE * height() * 1.05
+			_ball_node.scale = Vector3.ONE * height() * 0.53
 			_ball_node.rotation.z = -_ball_roll
 		_rig.full = ("ual_crouch_idle" if _back else "ual_slide") if dash_t > 0.0 else ""
 		_rig.full_t = 0.35
