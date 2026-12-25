@@ -1,6 +1,7 @@
 extends Node
 ## Real rendered run: sends real touch events, checks they land, saves screenshots.
 
+const Demo = preload("res://scripts/demo.gd")
 var main: Node3D
 var out := "/home/claude/shots/"
 
@@ -81,6 +82,41 @@ func run(m: Node3D) -> void:
 		print("E2E the red gate took the hero to the Under world: ", st.area_at(main.hero.global_position) == 1)
 		main.stop_play()
 		ed.toggle_area()
+	if OS.get_environment("SHOT_ONLY") == "terrain":      # the brush on real touches, then the snow mountain in the editor and on the slide
+		ed._new_stage()
+		ed._set_tool("terrain")
+		await wait(4)
+		await snap("terrain_1_tool")
+		var sp: Vector2 = main.cam.unproject_position(Vector3(12, 1, 12))
+		touch(sp, true)
+		await wait(50)
+		drag(sp, sp + Vector2(160, -30))
+		await wait(40)
+		touch(sp + Vector2(160, -30), false)
+		ed.set_brush("snow")
+		touch(sp, true)
+		await wait(6)
+		touch(sp, false)
+		await wait(4)
+		print("brush raised land to ", st.terrain.height_at(12.0, 12.0), " snow ", st.terrain.snow_at(12.0, 12.0))
+		await snap("terrain_2_hill")
+		ed.snow_stage()
+		ed.dist = 46.0
+		ed.focus = Vector3(24, 3, 17)
+		await wait(8)
+		await snap("terrain_3_snow_stage")
+		main.start_play()
+		await pwait(30)
+		await snap("terrain_4_summit")
+		Ctl.test_mode = true
+		for k in 2:
+			for i in 150:
+				var h = main.hero
+				var aim: Vector2 = Demo.slide_ahead(Vector2(h.global_position.x, h.global_position.z), 4.0)
+				var to := Vector3(aim.x - h.global_position.x, 0, aim.y - h.global_position.z).normalized().rotated(Vector3.UP, -main.cam_yaw)
+				Ctl.test_move = Vector2(to.x, to.z)
+				await pwait(1)
+			await snap("terrain_%d_slide" % (5 + k))
 		get_tree().quit(0)
 		return
 	if OS.get_environment("SHOT_ONLY").begins_with("hero:"):

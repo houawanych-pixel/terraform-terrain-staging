@@ -194,6 +194,12 @@ func feet() -> Vector3:
 func _cell_below() -> Vector3i:
 	return stage.cell_of(global_position + Vector3(0, -0.2, 0))
 
+var sliding := false
+## True while standing on snow that is steep enough to slide down.
+func _snow_slide() -> bool:
+	sliding = is_on_floor() and stage.terrain != null and get_floor_normal().y < 0.99 and stage.terrain.snow_at(global_position.x, global_position.z) and global_position.y - stage.terrain.height_at(global_position.x, global_position.z) < 0.5
+	return sliding
+
 func _physics_process(dt: float) -> void:
 	if dead or won:
 		return
@@ -294,6 +300,9 @@ func _physics_process(dt: float) -> void:
 		hv = hv.move_toward(dir * RUN * 0.7, 14.0 * dt)       # floating is slower
 	elif swimming:
 		hv = hv.move_toward(dir * RUN * 0.62, 16.0 * dt)
+	elif _snow_slide():
+		var n := get_floor_normal()                      # steep snow: you sit down and go, steering a little, like a mountain slide
+		hv = hv.move_toward(Vector3(n.x, 0, n.z).normalized() * 13.0 + dir * 4.5, 15.0 * dt)
 	elif icy:
 		hv = hv.move_toward(dir * RUN, (7.0 if dir.length() > 0.05 else 2.0) * dt)
 	else:
@@ -694,7 +703,7 @@ func _animate(dt: float, hv: Vector3) -> void:
 			_ball_node.visible = ball
 			_ball_node.scale = Vector3.ONE * height() * 0.53
 			_ball_node.rotation.z = -_ball_roll
-		_rig.full = ("ual_crouch_idle" if _back else "ual_slide") if dash_t > 0.0 else ""
+		_rig.full = ("ual_crouch_idle" if _back else "ual_slide") if (dash_t > 0.0 or (sliding and is_on_floor())) else ""
 		_rig.full_t = 0.35
 		if slash_t >= 0.0:
 			_rig.overlay = SLASH_CLIP[slash_n]

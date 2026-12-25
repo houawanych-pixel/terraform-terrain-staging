@@ -2,6 +2,7 @@ extends Node3D
 ## The stage: a 3D grid of parts, drawn with one shared model per block type.
 
 const MeshLib = preload("res://scripts/mesh_lib.gd")
+const Terrain = preload("res://scripts/terrain.gd")
 const SIZE := Vector3i(48, 16, 32)
 ## A stage has two worlds: the Main world and an Under world of the same size, set far apart so neither is seen from the other.
 ## Rift gates of one colour link them.
@@ -34,6 +35,7 @@ var _props := {}
 var _props_root: Node3D
 var _rows_root: Node3D
 var _box_shape := {}
+var terrain: Node3D          # the sculpted ground (scripts/terrain.gd)
 
 func _ready() -> void:
 	process_physics_priority = -10
@@ -42,6 +44,8 @@ func _ready() -> void:
 	add_child(_rows_root)
 	_props_root = Node3D.new()
 	add_child(_props_root)
+	terrain = Terrain.new()
+	add_child(terrain)
 	for p in VIS:
 		var mmi := MultiMeshInstance3D.new()
 		var mm := MultiMesh.new()
@@ -142,6 +146,8 @@ func count_enemies() -> int:
 func clear_all() -> void:
 	for c in grid.keys():
 		set_cell(c, null)
+	if terrain != null:
+		terrain.clear()
 
 func _update_prop(c: Vector3i) -> void:
 	if _props.has(c):
@@ -185,6 +191,8 @@ func _update_prop(c: Vector3i) -> void:
 	_props[c] = n
 
 func flush() -> void:
+	if terrain != null and terrain.dirty:
+		terrain.rebuild()
 	if _dirty_vis:
 		_dirty_vis = false
 		_rebuild_visuals()
@@ -363,8 +371,13 @@ func raycast(o: Vector3, d: Vector3, maxd := 200.0, solid_only := false) -> Dict
 		normal[a] = -stp[a]
 	return {}
 
-## Height of the first solid top at or below a point (for shadows and enemies).
+## Height of the first solid top at or below a point (for shadows and enemies). Sculpted ground counts too.
 func floor_below(p: Vector3) -> float:
+	var f := _block_floor(p)
+	var th: float = terrain.height_at(p.x, p.z) if terrain != null else -100.0
+	return th if (th > f and th <= p.y + 0.6) else f
+
+func _block_floor(p: Vector3) -> float:
 	var c := cell_of(p)
 	c.y = mini(c.y, SIZE.y - 1)
 	while c.y >= 0:
@@ -578,7 +591,10 @@ func to_data() -> Dictionary:
 	for c in cells:
 		var d: Dictionary = cells[c]
 		list.append([c.x, c.y, c.z, d["p"], d.get("r", 0), d.get("c", "")])
-	return {"v": 1, "name": "Stage", "cells": list, "rules": rules}
+	var out := {"v": 1, "name": "Stage", "cells": list, "rules": rules}
+	if not terrain.is_flat():
+		out["terrain"] = terrain.to_data()
+	return out
 
 func from_data(data: Dictionary) -> void:
 	clear_all()
@@ -596,6 +612,7 @@ func from_data(data: Dictionary) -> void:
 			d["c"] = String(e[5])
 		if Parts.DEFS.has(d["p"]):
 			set_cell(Vector3i(int(e[0]), int(e[1]), int(e[2])), d)
+	terrain.from_data(data.get("terrain"))
 	flush()
 
 func save_file(path: String) -> bool:

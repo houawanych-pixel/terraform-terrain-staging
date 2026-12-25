@@ -17,6 +17,7 @@ What a full stage-maker toolbox needs, and where this game stands. Every part he
 - Pinch with two fingers in play to zoom the camera in and out (mouse wheel on a computer)
 - Chase camera in play (swings behind the hero as he runs; CAM button switches Chase / Free; turning it by hand always works)
 - Auto build: Auto button makes a whole stage (Easy one leg, Medium two, Hard three; start, checkpoints, random pieces, boss yard, goal; pieces include glass tubes, rail carts, seesaws, claws and ponds)
+- Terrain brush (Terrain tool): Raise, Dig, Smooth, paint Snow or Grass, brush size 1 to 8, Undo; the land is one smooth sheet saved with the stage. Steep snow is a slide: you sit and ride it down. "Snow slide stage" loads Snowslide Peak, a snow mountain with a slide from the summit to the goal
 - Water: swim (tap Jump to stroke), coins and enemies can sit under water, ember shots fizzle, frost shots freeze it to ice
 - Gizmos: start pad, goal beacon, checkpoint flag, rift gates (4 colours), key doors, power switch, cannon, spring, moving lift (4 ways and up), ladder, updraft, icicle, seesaw, swinging claw, rails with a rail cart (enemies, items and blocks set on a rail ride it too), glass tube
 - Stage rules: time limit, clear condition (goal / every coin / every enemy), theme (meadow, desert, snow, night, lava)
