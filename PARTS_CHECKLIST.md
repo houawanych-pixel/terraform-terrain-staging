@@ -8,6 +8,8 @@ What a full stage-maker toolbox needs, and where this game stands. Every part he
 - Hero moves: run, jump, twirl (safe on spikes), wall jump, ground pound, bouncing shot (tap), straight shot (hold, then let go), ladder climb, glide
 - Enemies: Grub, Bramble (spiked), Scrap bot (rebuilds), Iron cap (fireproof), Shellback (kick the shell), Flit (flyer), Shade (moves when your back is turned), Snapper (biting plant), Lobber (thrower). Walkers can be big, winged, or stacked on each other.
 - Bosses: five boss types on two rigged mech bodies: black-gold (Stalker, Gunner, Flyer) and blue-gold (Charger, Jumper), 3 stomps each
+- Aurora (from My Echo Vision, on her free brain) is on the web page as guide, tutorial and troubleshooter: she reads the screen aloud, explains buttons and parts, lights up the next button, and in test builds makes a problem report with the stage in it. Her link is scripts/aurora_link.gd and docs/guide.js; set TEST to false in guide.js for launch
+- Bigger text everywhere, with wider buttons to hold it
 - Wall panel: a thin flat solid-colour wall (eight colours, Type changes it) for rooms and hallways; panels join up and close their corners
 - Beat it before you share it: Share runs a clear check, from the Start and from every checkpoint flag, one life each; any change to the stage means beating it again
 - Limits on screen: parts, enemies and board size in the top bar, and the full limits in Stage rules

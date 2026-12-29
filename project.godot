@@ -9,6 +9,7 @@ config/features=PackedStringArray("4.3", "GL Compatibility")
 Parts="*res://scripts/parts.gd"
 Ctl="*res://scripts/ctl.gd"
 Sfx="*res://scripts/sfx.gd"
+AuroraLink="*res://scripts/aurora_link.gd"
 
 [display]
 window/size/viewport_width=1280

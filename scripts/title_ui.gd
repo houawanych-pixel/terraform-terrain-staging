@@ -64,7 +64,7 @@ func _ready() -> void:
 	var sub := Label.new()
 	sub.text = "Run around - this is your playground"
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sub.add_theme_font_size_override("font_size", 20)
+	sub.add_theme_font_size_override("font_size", 26)
 	sub.add_theme_color_override("font_outline_color", Color(0.1, 0.12, 0.3))
 	sub.add_theme_constant_override("outline_size", 8)
 	sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -101,8 +101,8 @@ func _ready() -> void:
 	vb.add_child(grid)
 	var tag_col := {"Showcase": Color(0.6, 0.4, 0.9), "Easy": Color(0.15, 0.7, 0.35), "Medium": Color(0.95, 0.6, 0.1), "Hard": Color(0.9, 0.25, 0.25)}
 	for e in Stages.LIST:
-		var b := big_btn("%s\n%s - %s" % [e["name"], e["tag"], e["blurb"]], tag_col[e["tag"]].darkened(0.25), func(): main.leave_title("stage:" + e["id"]), grid, Vector2(430, 78))
-		b.add_theme_font_size_override("font_size", 17)
+		var b := big_btn("%s\n%s - %s" % [e["name"], e["tag"], e["blurb"]], tag_col[e["tag"]].darkened(0.25), func(): main.leave_title("stage:" + e["id"]), grid, Vector2(570, 86))
+		b.add_theme_font_size_override("font_size", 22)
 		b.add_theme_constant_override("outline_size", 4)
 	big_btn("Back", Color(0.35, 0.38, 0.5), func(): show_list(false), vb, Vector2(200, 58)).add_theme_font_size_override("font_size", 22)
 

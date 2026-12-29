@@ -213,7 +213,7 @@ const SUN := Color(1.0, 0.75, 0.2)
 ## and a sunny orange for whatever is switched on.
 func make_theme() -> Theme:
 	var t := Theme.new()
-	t.default_font_size = 19
+	t.default_font_size = 24
 	t.set_stylebox("normal", "Button", _soft(CREAM))
 	t.set_stylebox("hover", "Button", _soft(Color(1.0, 0.95, 0.75)))
 	t.set_stylebox("pressed", "Button", _soft(SUN, Color(1, 1, 1), true))
@@ -241,10 +241,10 @@ func _pill(text: String, col: Color, cb: Callable, parent: Node, size := Vector2
 		b.add_theme_color_override(c, Color(1, 1, 1))
 	b.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.5))
 	b.add_theme_constant_override("outline_size", 5)
-	b.add_theme_font_size_override("font_size", 22)
+	b.add_theme_font_size_override("font_size", 26)
 	return b
 
-func _btn(text: String, cb: Callable, parent: Node, size := Vector2(104, 50)) -> Button:
+func _btn(text: String, cb: Callable, parent: Node, size := Vector2(124, 54)) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.custom_minimum_size = size
@@ -287,8 +287,8 @@ func _build_ui() -> void:
 	th.add_child(sp)
 	_count_lbl = Label.new()
 	_count_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_count_lbl.custom_minimum_size = Vector2(150, 0)
-	_count_lbl.add_theme_font_size_override("font_size", 13)
+	_count_lbl.custom_minimum_size = Vector2(225, 0)
+	_count_lbl.add_theme_font_size_override("font_size", 18)
 	th.add_child(_count_lbl)
 	# the menu: everything that is not building
 	_menu_panel = PanelContainer.new()
@@ -341,33 +341,33 @@ func _build_ui() -> void:
 	left.grow_horizontal = Control.GROW_DIRECTION_END
 	var lv := VBoxContainer.new()
 	left.add_child(lv)
-	_area_btn = _btn("World: Main", toggle_area, lv, Vector2(128, 46))
-	_view_btn = _btn("View: Angled", _cycle_view, lv, Vector2(128, 46))
+	_area_btn = _btn("World: Main", toggle_area, lv, Vector2(176, 50))
+	_view_btn = _btn("View: Angled", _cycle_view, lv, Vector2(176, 50))
 	var cr := HBoxContainer.new()
 	lv.add_child(cr)
-	_btn("Turn L", func(): yaw -= PI / 8, cr, Vector2(62, 46))
-	_btn("Turn R", func(): yaw += PI / 8, cr, Vector2(62, 46))
+	_btn("Turn L", func(): yaw -= PI / 8, cr, Vector2(86, 50))
+	_btn("Turn R", func(): yaw += PI / 8, cr, Vector2(86, 50))
 	var zr := HBoxContainer.new()
 	lv.add_child(zr)
-	_btn("Zoom +", func(): dist = maxf(6.0, dist * 0.82), zr, Vector2(62, 46))
-	_btn("Zoom -", func(): dist = minf(70.0, dist * 1.22), zr, Vector2(62, 46))
-	_btn("Up", func(): _layer_step(1), lv, Vector2(128, 46))
+	_btn("Zoom +", func(): dist = maxf(6.0, dist * 0.82), zr, Vector2(86, 50))
+	_btn("Zoom -", func(): dist = minf(70.0, dist * 1.22), zr, Vector2(86, 50))
+	_btn("Up", func(): _layer_step(1), lv, Vector2(176, 50))
 	_layer_lbl = Label.new()
 	_layer_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lv.add_child(_layer_lbl)
-	_btn("Down", func(): _layer_step(-1), lv, Vector2(128, 46))
+	_btn("Down", func(): _layer_step(-1), lv, Vector2(176, 50))
 
 	var right := _panel(Control.PRESET_CENTER_RIGHT, root)
 	right.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	var rv := VBoxContainer.new()
 	right.add_child(rv)
 	for t in ["build", "move", "extrude", "erase", "terrain"]:
-		var b := _btn(t.capitalize(), _set_tool.bind(t), rv, Vector2(104, 50))
+		var b := _btn(t.capitalize(), _set_tool.bind(t), rv, Vector2(124, 54))
 		b.toggle_mode = true
 		_tool_btns[t] = b
-	_btn("Turn", _turn, rv, Vector2(104, 50))
-	_btn("Type", _type, rv, Vector2(104, 50))
-	_btn("Undo", undo, rv, Vector2(104, 50))
+	_btn("Turn", _turn, rv, Vector2(124, 54))
+	_btn("Type", _type, rv, Vector2(124, 54))
+	_btn("Undo", undo, rv, Vector2(124, 54))
 
 	var play := _panel(Control.PRESET_BOTTOM_LEFT, root)
 	play.grow_horizontal = Control.GROW_DIRECTION_END
@@ -393,18 +393,18 @@ func _build_ui() -> void:
 	var brow := HBoxContainer.new()
 	bv.add_child(brow)
 	for m in BRUSHES:
-		var bb := _btn(m.capitalize(), set_brush.bind(m), brow, Vector2(86, 48))
+		var bb := _btn(m.capitalize(), set_brush.bind(m), brow, Vector2(106, 50))
 		bb.toggle_mode = true
 		_brush_btns[m] = bb
 	var zrow := HBoxContainer.new()
 	bv.add_child(zrow)
-	_btn("Brush -", brush_step.bind(-1), zrow, Vector2(100, 44))
+	_btn("Brush -", brush_step.bind(-1), zrow, Vector2(116, 48))
 	_brush_lbl = Label.new()
 	_brush_lbl.custom_minimum_size = Vector2(120, 0)
 	_brush_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	zrow.add_child(_brush_lbl)
-	_btn("Brush +", brush_step.bind(1), zrow, Vector2(100, 44))
-	_btn("Snow slide stage", snow_stage, zrow, Vector2(170, 44))
+	_btn("Brush +", brush_step.bind(1), zrow, Vector2(116, 48))
+	_btn("Snow slide stage", snow_stage, zrow, Vector2(216, 48))
 	_brush_panel.visible = false
 	_brush_btns["raise"].button_pressed = true
 
@@ -430,8 +430,8 @@ func _build_ui() -> void:
 		_btn("+", stretch.bind(a, 1), row, Vector2(50, 44))
 	var srow := HBoxContainer.new()
 	sv.add_child(srow)
-	_btn("Scale -", scale_sel.bind(-1), srow, Vector2(82, 44))
-	_btn("Scale +", scale_sel.bind(1), srow, Vector2(82, 44))
+	_btn("Scale -", scale_sel.bind(-1), srow, Vector2(104, 48))
+	_btn("Scale +", scale_sel.bind(1), srow, Vector2(104, 48))
 	_size_panel.visible = false
 
 	for i in 6:
@@ -467,7 +467,7 @@ func _build_ui() -> void:
 	rvb.add_child(rl)
 	var lim := Label.new()
 	lim.text = "Stage limits: %d x %d x %d blocks per world (wide, tall, deep), two worlds,\n%d parts per world, %d enemies. Beat your stage to share it." % [stage.SIZE.x, stage.SIZE.y, stage.SIZE.z, Parts.LIMIT_TOTAL, Parts.LIMIT_ENEMIES]
-	lim.add_theme_font_size_override("font_size", 14)
+	lim.add_theme_font_size_override("font_size", 19)
 	lim.add_theme_color_override("font_color", Color(0.92, 0.96, 1.0))
 	rvb.add_child(lim)
 	_time_btn = _btn("", cycle_time, rvb, Vector2(460, 56))
@@ -493,10 +493,10 @@ func _build_ui() -> void:
 	al.text = "Auto build - makes a whole stage for you (replaces this one)"
 	al.add_theme_color_override("font_color", Color(0.4, 1.0, 1.0))
 	avb.add_child(al)
-	_auto_btns["easy"] = _btn("Easy - a short, straightforward run to a boss", auto_build.bind("easy"), avb, Vector2(460, 56))
-	_auto_btns["medium"] = _btn("Medium - twice as long, a lot more in the way", auto_build.bind("medium"), avb, Vector2(460, 56))
-	_auto_btns["hard"] = _btn("Hard - three times as long, narrow and nasty", auto_build.bind("hard"), avb, Vector2(460, 56))
-	_btn("Cancel", _toggle_auto, avb, Vector2(460, 50))
+	_auto_btns["easy"] = _btn("Easy - a short, straightforward run to a boss", auto_build.bind("easy"), avb, Vector2(640, 56))
+	_auto_btns["medium"] = _btn("Medium - twice as long, a lot more in the way", auto_build.bind("medium"), avb, Vector2(640, 56))
+	_auto_btns["hard"] = _btn("Hard - three times as long, narrow and nasty", auto_build.bind("hard"), avb, Vector2(640, 56))
+	_btn("Cancel", _toggle_auto, avb, Vector2(640, 54))
 	_auto_panel.visible = false
 
 	_parts_panel = PanelContainer.new()
@@ -519,13 +519,14 @@ func _build_ui() -> void:
 		_cat_boxes[cat] = flow
 		for p in Parts.ORDER:
 			if Parts.DEFS[p]["cat"] == cat:
-				var b := _btn(Parts.label(p), _pick_part.bind(p), flow, Vector2(122, 104))
+				var b := _btn(Parts.label(p), _pick_part.bind(p), flow, Vector2(134, 122))
 				b.icon = main.icons.get(p)
 				_part_btns[p] = b
 				b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 				b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 				b.expand_icon = true
-				b.add_theme_font_size_override("font_size", 14)
+				b.add_theme_font_size_override("font_size", 16)
+				b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_show_cat("Terrain")
 	_parts_panel.visible = false
 

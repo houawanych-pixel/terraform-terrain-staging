@@ -155,6 +155,8 @@ func run(m: Node3D) -> void:
 	await t_clear()
 	print("== Wall panels ==")
 	await t_walls()
+	print("== Aurora's link and text size ==")
+	await t_aurora()
 	print("== Under world ==")
 	await t_under()
 	print("== Noct, Veil and Nova ==")
@@ -1521,6 +1523,57 @@ func t_walls() -> void:
 	stage.flush()
 	ok(stage._wall_mi.mesh == null, "clearing the stage clears the walls")
 	ok(Parts.WALLS.size() == 8 and Parts.VARIANTS["wall"] == Parts.WALLS, "eight flat wall colours, changed with Type")
+
+func t_aurora() -> void:
+	main.cam_chase = false
+	var link = main.get_node("/root/AuroraLink")
+	arena()
+	put(Vector3i(15, 1, 7), "goal")
+	stage.flush()
+	main.editor._pick_part("wall")
+	main.editor._say("Build: Wall panel")
+	var e: Dictionary = link.look()
+	ok(e["screen"] == "edit" and e["part"] == "Wall panel" and e["words"] == "Build: Wall panel" and e["has_start"] and e["has_goal"] and e["board"] == [48, 16, 32] and e["parts"][2] == 3000, "Aurora sees the editor: the picked part, the words on screen, the limits")
+	var names := []
+	for b in e["buttons"]:
+		names.append(b["t"])
+	ok(names.has("Menu") and names.has("Parts") and names.has("PLAY") and names.has("Terrain") and names.has("Undo"), "she knows which buttons are on screen and where")
+	var inside := true
+	for b in e["buttons"]:
+		if b["r"][0] < -0.01 or b["r"][1] < -0.01 or b["r"][0] + b["r"][2] > 1.01 or b["r"][1] + b["r"][3] > 1.01:
+			inside = false
+			print("   off screen: ", b)
+	ok(inside, "with the bigger text every editor button still fits on the screen")
+	main.editor._toggle_rules()
+	await frames(3)
+	var e2: Dictionary = link.look()
+	var fit := true
+	for b in e2["buttons"]:
+		if b["r"][1] + b["r"][3] > 1.01 or b["r"][0] + b["r"][2] > 1.01:
+			fit = false
+			print("   off screen: ", b)
+	ok(e2["open"].has("Stage rules") and fit, "the Stage rules panel fits with the bigger text")
+	main.editor._toggle_rules()
+	main.editor._toggle_auto()
+	await frames(3)
+	var e3: Dictionary = link.look()
+	fit = true
+	for b in e3["buttons"]:
+		if b["r"][1] + b["r"][3] > 1.01 or b["r"][0] + b["r"][2] > 1.01:
+			fit = false
+			print("   off screen: ", b)
+	ok(e3["open"].has("Auto build") and fit, "the Auto build panel fits with the bigger text")
+	main.editor._toggle_auto()
+	var h := await play()
+	await frames(5)
+	var p: Dictionary = link.look()
+	ok(p["screen"] == "play" and p["hero"]["kind"] == "Runner" and p["hero"]["power"] == "small" and p["time"] == -1, "she sees the play screen: hero, power, time")
+	link.do({"do": "pause", "on": true})
+	ok(get_tree().paused, "the game waits while you talk with her")
+	link.do({"do": "pause", "on": false})
+	ok(not get_tree().paused, "and carries on when you close her")
+	main.stop_play()
+	ok(main.editor.make_theme().default_font_size >= 24 and main.editor._count_lbl.get_theme_font_size("font_size") >= 18, "interface text is bigger")
 
 func t_share() -> void:
 	main.cam_chase = false
